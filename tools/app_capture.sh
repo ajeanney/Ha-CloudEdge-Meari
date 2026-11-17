@@ -141,7 +141,7 @@ cmd_stop() {
     adb exec-out "$ROOT 'cat $DEV_DIR/full.pcap'" >"$sess/full.pcap" || warn "could not copy the packet capture"
     as_root "rm -rf $DEV_DIR" || true
 
-    [ -z "$PKG" ] || version=$(adb shell dumpsys package "$PKG" | sed -n 's/.*versionName=//p' | head -1 | tr -d '\r')
+    [ -z "$PKG" ] || version=$(adb shell dumpsys package "$PKG" | awk -F'versionName=' 'NF > 1 && !v { v = $2 } END { print v }' | tr -d '\r')
     {
         echo "captured_utc=$(basename "$sess")"
         echo "package=$PKG"
@@ -238,11 +238,12 @@ cmd_install() {
 cmd_screen() {
     need scrcpy
     pick_device
-    # redroid has no audio encoder; scrcpy < 2.0 has no audio at all.
-    if scrcpy --help 2>&1 | grep -q -- --no-audio; then
-        exec scrcpy -s "$ANDROID_SERIAL" --no-audio
-    fi
-    exec scrcpy -s "$ANDROID_SERIAL"
+    # redroid has no Opus encoder; scrcpy < 2.0 has no audio (nor the flag).
+    # Not `| grep -q`: with pipefail, scrcpy's SIGPIPE would fail the test.
+    case $(scrcpy --help 2>&1) in
+        *--no-audio*) exec scrcpy -s "$ANDROID_SERIAL" --no-audio ;;
+        *) exec scrcpy -s "$ANDROID_SERIAL" ;;
+    esac
 }
 
 usage() {
