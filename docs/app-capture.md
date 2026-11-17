@@ -1,0 +1,177 @@
+# Recording the official app
+
+When a camera works in the official app (CloudEdge, CloudHome, Arenti, ...)
+but not in this integration, the fastest fix is to see exactly what the app
+sends to that camera. This guide shows how to record it in 10–20 minutes.
+
+> **Keep agent docs in sync:** when
+> [`tools/app_capture.sh`](../tools/app_capture.sh) changes its commands,
+> defaults or output files, update this page in the same change.
+
+## What gets recorded, and privacy
+
+The recording holds every packet the app sends and receives while it runs:
+the camera's video connection (UDP), and, when it can be decoded, the app's
+HTTPS calls to the Meari cloud.
+
+It also contains your **account session token**, your cameras' identifiers
+and keys, and your public IP address. So:
+
+- **Never attach it to a public GitHub issue.** Ask the maintainer in the
+  issue where to send it privately.
+- Log in to the app **before** you start recording, so your password is not
+  in the recording.
+- When the maintainer is done, log out of the app on every device (or change
+  your password) to revoke the token.
+
+## Before you start
+
+- **Disable the camera in Home Assistant** (Settings → Devices → the camera
+  → Disable) so the integration does not compete with the app for the camera.
+  Re-enable it afterwards.
+- Charge or plug in the camera.
+- Logging in to the app on a new device may log your phone out. Log back in
+  afterwards.
+
+## Pick a way to record
+
+| Option | You need | HTTPS decoded | Effort |
+|---|---|---|---|
+| [A. Phone app, no computer](#a-phone-app-no-computer) | An Android phone with the official app | No | Lowest |
+| [B. Capture script](#b-capture-script) | A computer + a rooted Android: redroid (Linux), the Android Studio emulator (any OS), or a rooted phone | Yes on redroid | Medium |
+
+Option A is enough for most camera connection problems, because the camera
+traffic is UDP and is recorded in full. Use option B when the maintainer asks
+for the decoded cloud calls too.
+
+## A. Phone app, no computer
+
+1. Install [PCAPdroid](https://play.google.com/store/apps/details?id=com.emanuelef.remote_capture)
+   (also on F-Droid) on the Android phone that has the official app.
+2. In PCAPdroid: set the target app to the official app, and set the
+   traffic dump to **PCAP file**.
+3. Tap **Ready**, accept the VPN prompt, and choose where to save the file.
+4. Open the official app, open the camera's live view, and keep it playing
+   for about 30 seconds.
+5. Stop the capture in PCAPdroid, then send the `.pcap` file privately.
+
+iPhone users: use option B with an emulator.
+
+## B. Capture script
+
+[`tools/app_capture.sh`](../tools/app_capture.sh) works with any **rooted**
+Android that `adb` can reach. It records every packet on the device with its
+own `tcpdump`, and, if [mitmproxy](https://mitmproxy.org) is installed on the
+computer, decodes the app's HTTPS through `adb reverse`.
+
+Install on the computer: `adb` (Android platform-tools), `bash`, and
+optionally `mitmproxy` + `openssl` (HTTPS decoding), `scrcpy` (to see and
+control the device), and `unzip` (`.xapk` bundles). Run `mitmdump` once so it
+creates its certificate in `~/.mitmproxy/`.
+
+### 1. Get a rooted Android
+
+Pick one:
+
+- **Linux: redroid (recommended).** Needs Docker and a kernel with `binder`.
+  Ubuntu and Debian usually need
+  `sudo apt install linux-modules-extra-$(uname -r) && sudo modprobe binder_linux devices=binder,hwbinder,vndbinder`.
+
+  ```bash
+  ./tools/app_capture.sh redroid-up      # first run downloads ~2 GB
+  ```
+
+  Apps and logins persist across `redroid-down` / `redroid-up`.
+- **Windows, macOS or Linux: Android Studio emulator.** In the Device
+  Manager, create a device with an x86_64 system image of API 30 or newer,
+  labelled **Google APIs** (not **Google Play**, which cannot be rooted).
+  Start it, then run `adb root` once. On Windows, run the script from Git Bash
+  or WSL. HTTPS stays encrypted because the emulator's system certificate
+  store is read-only; the camera traffic is still recorded.
+- **A rooted phone** (Magisk): plug it in by USB and allow USB debugging. It
+  needs `tcpdump`. HTTPS stays encrypted unless the mitmproxy certificate is
+  already in the system store.
+
+redroid is the tested path. The emulator and rooted phones use the same
+commands but have not been tested yet; please report what happens.
+
+If several devices are connected, set `ANDROID_SERIAL` to the one to use
+(`adb devices` lists them).
+
+### 2. Install the official app
+
+The simplest source is your own phone. Plug it in by USB, then:
+
+```bash
+./tools/app_capture.sh pull-apk com.cloudedge.smarteye   # copies it to app_captures/apks/
+./tools/app_capture.sh install app_captures/apks/com.cloudedge.smarteye
+```
+
+`install` also accepts a single `.apk`, or an `.xapk`/`.apks` bundle
+downloaded from an APK mirror.
+
+| App | Package |
+|---|---|
+| CloudEdge | `com.cloudedge.smarteye` |
+| CloudHome / CloudPlus | `com.langshixing.cloudhome` |
+| Arenti | `com.arenti.smartlife` |
+| ANRAN | `com.anran.arcloud` |
+
+For other apps, the package is the `id=` part of the app's Google Play URL.
+
+### 3. Log in, then record
+
+```bash
+./tools/app_capture.sh screen        # opens a window to use the device
+```
+
+Log in to the app in that window. Then:
+
+```bash
+./tools/app_capture.sh start com.cloudedge.smarteye   # restarts the app
+# In the app: open the camera's live view and keep it playing for ~30 s.
+# If the maintainer asked, also try the action that fails (wake, SD/HD, ...).
+./tools/app_capture.sh stop
+```
+
+`stop` writes `app_captures/<UTC time>.tar.gz`. **Send that file privately.**
+When you are done, run `./tools/app_capture.sh redroid-down --purge` if you
+used redroid and want to delete it.
+
+### Output
+
+| File | Contents |
+|---|---|
+| `full.pcap` | Every packet on the device: camera UDP (PPCS, KCP, TURN), MQTT, DNS, HTTPS |
+| `flows.mitm` | Decoded HTTPS calls; open with `mitmweb --rfile flows.mitm` |
+| `sslkeylog.txt` | TLS keys for the proxied HTTPS |
+| `info.env` | App version and Android version |
+| `mitm.log` | mitmproxy log |
+
+### Settings
+
+Environment variables: `ANDROID_SERIAL` (device to use), `CAPTURE_DIR`
+(default `app_captures/`, gitignored), `MITM_PORT` (default `18080`),
+`REDROID_IMAGE`, `REDROID_NAME`, `REDROID_ADB` (default `127.0.0.1:5555`).
+
+### Troubleshooting
+
+- **`no root shell`**: on an emulator run `adb root`; Google Play images
+  cannot be rooted.
+- **`no tcpdump`**: the device's Android build does not include it. Use redroid,
+  an emulator, or option A.
+- **The app shows no network after `start`**: the device still points at the
+  proxy from an interrupted session. Run `./tools/app_capture.sh stop`, or
+  `adb shell settings put global http_proxy :0`.
+- **The app crashes on redroid**: try the Android Studio emulator, whose ARM
+  translation is different.
+
+## For maintainers
+
+The camera transport in `full.pcap` is the same one this integration
+implements. For legacy PPCS cameras, the packets are encrypted with the key
+after `:` in the device's `p2pInit` string. That string is in the device list
+response in `flows.mitm`, and `decrypt_ppcs_packet` in
+[`p2p_streamer/ppcs.py`](../custom_components/cloudplus/p2p_streamer/ppcs.py)
+decodes them. Compare the app's first channel-0 `0xD0` payload with
+`build_vvp_packet` output. See [protocol.md](protocol.md).
