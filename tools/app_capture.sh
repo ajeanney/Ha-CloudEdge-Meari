@@ -219,7 +219,8 @@ cmd_install() {
     [ $# -gt 0 ] || die "usage: $0 install <app.apk | folder of split APKs | bundle.xapk/.apks>..."
     pick_device
     tmp=$(mktemp -d)
-    trap 'rm -rf "$tmp"' EXIT
+    # shellcheck disable=SC2064  # expand now: $tmp is local and gone when EXIT fires
+    trap "rm -rf '$tmp'" EXIT
     for arg; do
         case $arg in
             *.apk) apks+=("$arg") ;;
@@ -233,6 +234,18 @@ cmd_install() {
     done
     note "installing ${#apks[@]} APK file(s) on $ANDROID_SERIAL"
     adb install-multiple -r -g "${apks[@]}"
+    warn_if_packed "${apks[0]}"
+}
+
+# The ijiami packer (CloudEdge 6.4.0+) loads its x86 library into the app's
+# translated ARM process, then crashes under ARM translation. Seen 2026-11.
+warn_if_packed() {
+    command -v unzip >/dev/null || return 0
+    unzip -Z1 "$1" 'assets/ijm_lib/*' >/dev/null 2>&1 || return 0
+    case $(adb shell getprop ro.product.cpu.abi | tr -d '\r') in
+        x86*) warn "this app version is protected by a packer that crashes on x86 Android (redroid, x86 emulators): the app will close right after its icon shows"
+              warn "use an older version of the app, an ARM device, or the phone option; see 'App closes at once' in docs/app-capture.md" ;;
+    esac
 }
 
 cmd_screen() {

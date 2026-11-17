@@ -83,8 +83,9 @@ Pick one:
 
   Apps and logins persist across `redroid-down` / `redroid-up`.
 - **Windows, macOS or Linux: Android Studio emulator.** In the Device
-  Manager, create a device with an x86_64 system image of API 30 or newer,
-  labelled **Google APIs** (not **Google Play**, which cannot be rooted).
+  Manager, create a device with a system image of API 30 or newer (arm64 on
+  Apple silicon Macs, x86_64 elsewhere), labelled **Google APIs** (not
+  **Google Play**, which cannot be rooted).
   Start it, then run `adb root` once. On Windows, run the script from Git Bash
   or WSL. HTTPS stays encrypted because the emulator's system certificate
   store is read-only; the camera traffic is still recorded.
@@ -109,6 +110,9 @@ The simplest source is your own phone. Plug it in by USB, then:
 
 `install` also accepts a single `.apk`, or an `.xapk`/`.apks` bundle
 downloaded from an APK mirror.
+
+On redroid and x86 emulators, recent app versions close as soon as they
+start; see [App closes at once](#troubleshooting).
 
 | App | Package |
 |---|---|
@@ -163,8 +167,17 @@ Environment variables: `ANDROID_SERIAL` (device to use), `CAPTURE_DIR`
 - **The app shows no network after `start`**: the device still points at the
   proxy from an interrupted session. Run `./tools/app_capture.sh stop`, or
   `adb shell settings put global http_proxy :0`.
-- **The app crashes on redroid**: try the Android Studio emulator, whose ARM
-  translation is different.
+- **App closes at once** (only its icon shows): recent app versions,
+  starting with CloudEdge 6.4.0, are protected by a packer (ijiami) that
+  crashes under the ARM translation used by redroid and by x86 emulators.
+  `install` warns when it sees it. Options:
+  - install an older version of the app: CloudEdge 6.1.4 runs on redroid.
+    Look in an APK mirror's version history, then
+    `adb uninstall <package>` and `install` the older file;
+  - use an ARM device, where nothing is translated: a rooted phone, or the
+    Android Studio emulator with an arm64 image on an Apple silicon Mac
+    (untested);
+  - use [option A](#a-phone-app-no-computer).
 
 ## For maintainers
 
