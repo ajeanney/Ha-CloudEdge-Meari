@@ -25,6 +25,7 @@ regression tests live in `tests/`. Validate with [debug.py](debug.py).
 | [custom_components/cloudplus/coordinator/](custom_components/cloudplus/coordinator/) | Per-camera worker, state machine, MPEG-TS muxer + fan-out. |
 | [custom_components/cloudplus/p2p_streamer/](custom_components/cloudplus/p2p_streamer/) | Protocol stack: discovery → signaling → ICE/TURN → KCP → VVP. |
 | [debug_tools/](debug_tools/) + [debug.py](debug.py) | CLI harness — same code path as HA, drives ffplay. |
+| [tools/app_capture.sh](tools/app_capture.sh) | User-facing recorder of the official app's traffic (any rooted adb device, or redroid). |
 | [docs/](docs/) | Architecture, protocol, streaming, motion, diagnosis. |
 
 Module-by-module map: [docs/architecture.md](docs/architecture.md).
@@ -137,4 +138,5 @@ traffic beyond a normal stream.
 | Why is live-start / wake / re-issue shaped this way? | [docs/streaming.md](docs/streaming.md) |
 | Motion / MQTT? | [docs/motion-events.md](docs/motion-events.md) |
 | Triaging a stream that "barely works"? | [docs/diagnosis.md](docs/diagnosis.md) |
+| Camera works in the app but not here? Ask the user for a recording | [docs/app-capture.md](docs/app-capture.md) |
 | Does Frigate stay online across sleep / wake? | [docs/e2e.md](docs/e2e.md) |

@@ -350,6 +350,9 @@ Common issues:
 - **Frigate loses the source** — flip *Stream Host Mode* between `IP
   Address` and `Docker Hostname` depending on your network topology
   (`Local only` only works if Frigate shares HA's host network).
+- **Works in the official app but not here** — record the app watching that
+  camera with [docs/app-capture.md](docs/app-capture.md) and send the
+  recording privately to the maintainer.
 
 ---
 
@@ -384,6 +387,7 @@ Each layer is documented in detail under [docs/](docs/).
 | [docs/streaming.md](docs/streaming.md) | Contributors | Live-start patterns, source-idle recovery, MPEG-TS fan-out. |
 | [docs/motion-events.md](docs/motion-events.md) | Contributors | Meari MQTT topics, payload shapes, fallback notification API. |
 | [docs/diagnosis.md](docs/diagnosis.md) | Contributors | `debug.py` usage, log signals, how to triage stalls. |
+| [docs/app-capture.md](docs/app-capture.md) | Users | Record the official app's traffic for a bug report. |
 
 ---
 
