@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EyesEdge relay — Swagger</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui.css">
+  <style>
+    body { margin: 0; background: #fafafa; }
+    .note { font: 14px/1.5 -apple-system, sans-serif; background: #1b1b1b; color: #fff; padding: 10px 20px; }
+    .note code { background: #333; padding: 1px 5px; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <!-- Read-only viewer of openapi.json. The relay itself serves no documentation
+       and refuses browsers (any Origin header), so "Try it out" is switched off. -->
+  <div class="note">
+    Lecture seule : le relais refuse les navigateurs, les appels se font depuis l'application.
+    Guide : <code>INTEGRATION-iOS.md</code> — contrat : <code>openapi.yaml</code>.
+  </div>
+  <div id="swagger"></div>
+  <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script>
+  <script>
+    SwaggerUIBundle({
+      url: "openapi.json",
+      dom_id: "#swagger",
+      supportedSubmitMethods: [],
+      docExpansion: "list",
+      defaultModelsExpandDepth: 0,
+      tagsSorter: "alpha"
+    });
+  </script>
+</body>
+</html>

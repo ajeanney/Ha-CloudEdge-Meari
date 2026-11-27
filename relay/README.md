@@ -62,6 +62,15 @@ python -m relay.fieldtest               # the same functions on the real camera
 python -m relay openapi relay/docs/openapi.yaml   # regenerate the Swagger file
 ```
 
+To read the Swagger in a browser (the relay itself serves no documentation):
+
+```bash
+python3 -m http.server 8765 --bind 127.0.0.1 --directory relay/docs
+```
+
+then open <http://127.0.0.1:8765/swagger.html>. The page is read-only: the
+relay refuses browsers, so calls are made from the app.
+
 ## Layout
 
 | File | Role |
