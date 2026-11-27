@@ -1,0 +1,6 @@
+fastapi>=0.115
+uvicorn>=0.30
+cryptography>=43
+httpx[http2]>=0.27
+pyyaml>=6
+pytest>=8

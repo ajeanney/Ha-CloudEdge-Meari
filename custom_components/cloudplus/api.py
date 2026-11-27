@@ -216,6 +216,28 @@ def _encode_user_account(
     return _aes_encrypt(email, key16)
 
 
+SNAPSHOT_MAX_BYTES = 8 * 1024 * 1024
+#: Storage domains the vendor's event snapshots are served from.
+SNAPSHOT_HOST_SUFFIXES = (".aliyuncs.com", ".amazonaws.com", ".mearicloud.com", ".cloudedge360.com")
+
+
+def is_trusted_snapshot_url(url: str) -> bool:
+    """True for an HTTPS URL on one of the vendor's storage domains."""
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+        port = parts.port
+    except ValueError:
+        return False
+    if parts.scheme != "https" or not host or parts.username or parts.password:
+        return False
+    if port not in (None, 443):
+        return False
+    return any(host.endswith(suffix) for suffix in SNAPSHOT_HOST_SUFFIXES)
+
+
 def format_sn(sn: str) -> str:
     """Convert snNum to IoT device UUID."""
     if not sn:
@@ -466,9 +488,13 @@ class MeariApiClient:
         self._apply_platform_defaults()
         if not self.openapi_server or not self.access_id or not self.access_key:
             raise RuntimeError("OpenAPI credentials unavailable")
-        if path in ("/openapi/device/config", "/openapi/device/awaken") and (
-            "token" not in params
-        ):
+        # The status query needs the per-device token too: without it the cloud
+        # answers 401 and the camera is wrongly reported as "unknown".
+        if path in (
+            "/openapi/device/config",
+            "/openapi/device/awaken",
+            "/openapi/device/status",
+        ) and ("token" not in params):
             params.update(self._device_config_auth(params.get("deviceid", "")))
         action = params.get("action", "get")
         sig, timeout = self._openapi_signature(path, action)
@@ -1019,14 +1045,43 @@ class MeariApiClient:
         # The device info often contains an imageUrl field
         return dev.get("imageUrl") or dev.get("thumbUrl") or None
 
+    def send_device_action(self, sn_num: str, code: str, value: Any) -> bool:
+        """Send one action code (800-899 range) straight to the device.
+
+        Like ``ptz_start``: no ``target=server``, so the camera executes it
+        instead of the cloud merely storing a setting.
+        """
+        dev_uuid = format_sn(sn_num)
+        params_payload = json.dumps(
+            {"code": 100001, "action": "set", "name": "iot", "iot": {str(code): value}},
+            separators=(",", ":"),
+        )
+        params_b64 = base64.b64encode(params_payload.encode()).decode()
+        resp = self._openapi_get(
+            "/openapi/device/config",
+            {"action": "set", "params": params_b64, "deviceid": dev_uuid},
+        )
+        return "errid" not in resp
+
     def download_snapshot(self, url: str) -> Optional[bytes]:
-        """Download a JPEG snapshot from a URL."""
-        if not url:
+        """Download an event snapshot, from the vendor's own storage only.
+
+        The URL comes from a cloud or MQTT payload, so it is untrusted: only
+        HTTPS on a known storage domain is fetched, redirects are refused and
+        the body is capped, which closes the request-forgery path.
+        """
+        if not url or not is_trusted_snapshot_url(url):
             return None
         try:
-            r = self._http_get(url, timeout=10)
-            if r.status_code == 200 and len(r.content) > 100:
-                return r.content
+            r = self._http_get(url, timeout=10, allow_redirects=False, stream=True)
+            try:
+                if r.status_code != 200:
+                    return None
+                body = r.raw.read(SNAPSHOT_MAX_BYTES + 1, decode_content=True)
+            finally:
+                r.close()
+            if 100 < len(body) <= SNAPSHOT_MAX_BYTES:
+                return body
         except OSError:
             pass
         return None

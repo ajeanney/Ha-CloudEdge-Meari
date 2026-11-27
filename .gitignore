@@ -12,6 +12,8 @@ reverse_engineering/
 !CLAUDE.md
 !docs/
 !docs/**/*.md
+!relay/docs/**/*.md
+relay_data/
 !debug.py
 *_example/
 .idea/

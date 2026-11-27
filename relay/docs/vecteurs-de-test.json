@@ -1,0 +1,41 @@
+{
+  "note": "Cles publiques de test, jamais utilisees par un vrai appareil. Tout est en base64 sauf mention contraire.",
+  "device_id": "0123456789abcdef0123456789abcdef",
+  "clip_id": "fedcba9876543210fedcba9876543210",
+  "signing_private_key_raw_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+  "signing_public_key_x963": "BAIX5hfwtkQ5KCePlpmeaaI6TywVK99tbN9m5bgCgtTtGUp968uXcS0t2jyoWqh2Wlb0X8dYWZZS8ol8ZTBuV5Q=",
+  "encryption_private_key_raw_hex": "2222222222222222222222222222222222222222222222222222222222222222",
+  "encryption_public_key_x963": "BNZak5d8qj0bCBhS/1ennkZfFmBXcwS66tUF3TpIWJzzUBheiVNy32Ih6joTdVfkc/3bZ1XwW9UHw8Uz/OnJEoU=",
+  "auth": {
+    "challenge": "exemple-de-defi-renvoye-par-le-relais-0001",
+    "message_utf8": "EyesEdge-auth-v1\n0123456789abcdef0123456789abcdef\nexemple-de-defi-renvoye-par-le-relais-0001",
+    "example_signature_der": "MEYCIQC9D/nEZu+lO84wk0rKIuIqGjiDU/b7GaAaW8tckm+AcwIhANRNR86sc5yIA7DtqMQUQtTN7VCGGXCHpQXJHwwdkR8c",
+    "remark": "ECDSA is randomised: your signature differs; check that the relay-side verification accepts it, and that you can verify this example."
+  },
+  "sealed": {
+    "algorithm": "ECDH-P256+HKDF-SHA256+AES-256-GCM",
+    "ephemeral_key": "BJrQ4NGT2EBpbni87z5Mz/If+J7ze+9PR0XwfTSuonr45HqWvOcrf0hs/efe6MjHGSNqKTfZdPSsKCwrohmhPvQ=",
+    "key_nonce": "HSOglvDl60dvD5Vz",
+    "wrapped_key": "WYAsynGS0eiFUEonlsq6PiYRhlnu+ydvM9xA3ceEgg7ToCdZ+F8akAzkfNWLcXf4",
+    "content_nonce": "hETolqVS/FnM4Tiq",
+    "thumbnail_nonce": "NdPyYQG6zJGQdZKW"
+  },
+  "aad": {
+    "key": "fedcba9876543210fedcba9876543210|key|0123456789abcdef0123456789abcdef",
+    "content": "fedcba9876543210fedcba9876543210|content",
+    "thumbnail": "fedcba9876543210fedcba9876543210|thumbnail"
+  },
+  "hkdf": {
+    "hash": "SHA-256",
+    "salt": "ephemeral_key bytes || encryption_public_key_x963 bytes",
+    "info_utf8": "EyesEdge clip key v1",
+    "length": 32
+  },
+  "content_ciphertext_and_tag": "1IQh6DKLinYrZPiRqC1Fu+3r2g8IwGtjpUStBtCF4SB/5aQiLrK+JCuh+mswXQ==",
+  "thumbnail_ciphertext_and_tag": "aEKTXRSKFWBGZWlmqshZHaP5bY65Nd3hykct2/RqhStn9wnWnycvb/eMpoHg",
+  "expected": {
+    "content_key": "SznqMtqgCoTAfixljBIW7AMevU8lu7QB5FwOhtposQU=",
+    "content_plaintext": "AAAAGGZ0eXBtcDQyRXllc0VkZ2UgdGVzdCBjbGlw",
+    "thumbnail_plaintext": "/9j/4EV5ZXNFZGdlIHRlc3QgdGh1bWJuYWls/9k="
+  }
+}
