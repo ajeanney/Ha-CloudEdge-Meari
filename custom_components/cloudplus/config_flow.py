@@ -24,11 +24,15 @@ from .const import (
     CONF_PHONE_CODE,
     CONF_PASSWORD,
     CONF_SN_NUM,
+    CONF_STATUS_POLL_INTERVAL,
     CONF_VIDEO_PASSWORD,
     DEFAULT_APP_PROFILE,
     DEFAULT_COUNTRY_CODE,
     DEFAULT_PHONE_CODE,
+    DEFAULT_STATUS_POLL_INTERVAL,
     DOMAIN,
+    MAX_STATUS_POLL_INTERVAL,
+    MIN_STATUS_POLL_INTERVAL,
 )
 from .api import build_api_client
 
@@ -161,7 +165,7 @@ class CloudEdgeMeariOptionsFlow(OptionsFlow):
         return await self._account_options(user_input)
 
     # ------------------------------------------------------------------
-    # Camera entry — only E2EE video password
+    # Camera entry — E2EE video password and status poll interval
     # ------------------------------------------------------------------
 
     async def _camera_options(
@@ -171,6 +175,9 @@ class CloudEdgeMeariOptionsFlow(OptionsFlow):
         current_video_password = _clean_optional_text(
             current_options.get(CONF_VIDEO_PASSWORD)
         )
+        current_poll_interval = int(
+            current_options.get(CONF_STATUS_POLL_INTERVAL, DEFAULT_STATUS_POLL_INTERVAL)
+        )
 
         if user_input is not None:
             new_options = dict(current_options)
@@ -179,6 +186,9 @@ class CloudEdgeMeariOptionsFlow(OptionsFlow):
                 new_options[CONF_VIDEO_PASSWORD] = video_password
             else:
                 new_options.pop(CONF_VIDEO_PASSWORD, None)
+            new_options[CONF_STATUS_POLL_INTERVAL] = int(
+                user_input.get(CONF_STATUS_POLL_INTERVAL, current_poll_interval)
+            )
             self.hass.config_entries.async_update_entry(
                 self._config_entry, options=new_options
             )
@@ -193,6 +203,12 @@ class CloudEdgeMeariOptionsFlow(OptionsFlow):
                     vol.Optional(
                         CONF_VIDEO_PASSWORD, default=current_video_password
                     ): str,
+                    vol.Optional(
+                        CONF_STATUS_POLL_INTERVAL, default=current_poll_interval
+                    ): vol.All(
+                        vol.Coerce(int),
+                        vol.Range(min=MIN_STATUS_POLL_INTERVAL, max=MAX_STATUS_POLL_INTERVAL),
+                    ),
                 }
             ),
         )

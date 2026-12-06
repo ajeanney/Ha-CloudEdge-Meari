@@ -130,6 +130,7 @@ inside `p2p_streamer/`, because they're also used by the API client:
 
 `debug_tools/` — used by `debug.py` to drive the same coordinator code from
 the command line. `auth.py` loads `.env`, `list_cmd.py` prints cameras,
+`mqtt_cmd.py` traces motion MQTT messages and IoT value changes,
 `stream_cmd.py` runs a full session and pipes the muxer output into ffplay
 plus optional analysis (TS / PCM / visual reports under `visual.py`,
 `ts_analysis.py`, `correlation.py`).

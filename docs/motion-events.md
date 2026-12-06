@@ -79,6 +79,15 @@ Alarm-type fields the parser looks for, in order:
 - `alertType`
 - `evt`
 
+MQTT alarm pushes look like `{"event": "alarm", "params": {"result": {"evt":
+"1", "msgid": "189", "deviceID": …, "alert": "device:… has detected noise",
+"url": …}}}`. Here `evt` is a flag, not the alarm type (a noise alert carries
+`evt=1`, which would otherwise read as PIR), so the parser ignores it for
+`event == "alarm"` messages. An explicit type field in the push is still used.
+The push instead wakes the poll thread for an immediate event-log poll, which
+carries the real `eventType` and is de-duplicated as usual. If the event has
+not reached the log yet, it arrives on the next regular poll.
+
 See [`const.py`](../custom_components/cloudplus/const.py) `ALARM_TYPE_NAMES`
 and `MOTION_ALARM_TYPES` for the active mapping. The motion binary sensor
 fires for any alarm in `MOTION_ALARM_TYPES = {1, 2, 11, 20}` (PIR, Motion,

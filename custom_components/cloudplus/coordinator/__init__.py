@@ -38,7 +38,7 @@ from ..p2p_streamer.codecs import (
     uses_arrival_timed_mux,
     uses_timestamp_timed_mux,
 )
-from .iot import parse_capabilities
+from .iot import parse_capabilities, status_poll_interval
 from .motion import MotionEventListener
 from .ffmpeg_util import video_to_jpeg
 from .muxer import CameraFrameInterval, FfmpegMuxer
@@ -58,7 +58,6 @@ IDLE_FRAME_RETRY_MAX_S = 180.0
 IDLE_GRAB_WAKE_RETRY_S = 8.0
 IDLE_GRAB_STREAM_RETRY_S = 1.5
 BATTERY_POLL_INTERVAL = 300.0
-STATUS_POLL_INTERVAL = 300.0
 LIVE_VIDEO_STALL_RESTART_S = 12.0
 LIVE_STARTUP_STALL_RESTART_S = 25.0
 LIVE_VIDEO_MIN_INTERVAL = 1.0 / 30.0
@@ -129,6 +128,7 @@ class CloudEdgeMeariCoordinator(CoordinatorStateMixin):
         self._last_motion_time = 0.0
         self._motion_wake_enabled = True
         self._motion_timeout = DEFAULT_MOTION_TIMEOUT
+        self._status_poll_interval = status_poll_interval(entry.options if entry else None)
         host_mode = entry.options.get(CONF_STREAM_HOST_MODE) if entry else None
         self._stream_host_mode = host_mode if host_mode in STREAM_HOST_MODES else "ip"
         self._initial_frame_grab = bool(initial_frame_grab)
@@ -289,7 +289,7 @@ class CloudEdgeMeariCoordinator(CoordinatorStateMixin):
             if self._snap_housekeeping(now - last_battery_poll >= BATTERY_POLL_INTERVAL):
                 self._poll_battery()
                 last_battery_poll = now
-            if now - last_status_poll >= STATUS_POLL_INTERVAL:
+            if now - last_status_poll >= self._status_poll_interval:
                 self._poll_status()
                 last_status_poll = now
 
@@ -337,7 +337,7 @@ class CloudEdgeMeariCoordinator(CoordinatorStateMixin):
                 self._stop_streamer(join_timeout=2)
                 self._muxer.stop()
                 self._stream_server.reset_bootstrap()
-            if now - last_status_poll >= STATUS_POLL_INTERVAL:
+            if now - last_status_poll >= self._status_poll_interval:
                 self._poll_status()
                 last_status_poll = now
             self._consume_wake_event()

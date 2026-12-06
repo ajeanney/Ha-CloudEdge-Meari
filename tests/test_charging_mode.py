@@ -72,6 +72,7 @@ def make_coordinator(iot: dict[str, Any] | None = None, options: dict[str, Any] 
     coord._motion_detected = False
     coord._motion_type = ""
     coord._motion_timeout = 120
+    coord._status_poll_interval = 300.0
     coord._last_motion_time = 0.0
     coord._live_deadline = 0.0
     coord._camera_awake = False

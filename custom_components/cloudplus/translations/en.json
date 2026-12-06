@@ -38,6 +38,7 @@
         "data": {
           "password": "Account password (leave empty to keep current)",
           "video_password": "Video encryption password (E2EE)",
+          "status_poll_interval": "Status poll interval (seconds)",
           "country_code": "Country code",
           "phone_code": "Phone country code",
           "app_profile": "App profile"

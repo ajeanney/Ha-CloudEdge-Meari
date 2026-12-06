@@ -131,6 +131,7 @@ Ouvrez n'importe quel appareil caméra → **Configurer** :
 | Option              | Description |
 |---------------------|-------------|
 | Mot de passe vidéo  | Si vous avez activé le **chiffrement vidéo / E2EE** dans l'application, saisissez ce code à 6 chiffres ici pour que le flux puisse être déchiffré. Laissez vide sinon. |
+| Intervalle de lecture d'état | Secondes entre deux lectures des réglages et capteurs de la caméra (300 par défaut, de 15 à 3600). Une valeur plus basse rafraîchit les capteurs plus vite, au prix de plus de requêtes cloud. |
 
 ### Options par compte
 

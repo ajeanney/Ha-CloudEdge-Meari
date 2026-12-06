@@ -13,7 +13,7 @@ from typing import Any, Callable
 import paho.mqtt.client as mqtt
 
 from ..api import MeariApiClient
-from ..motion_event import parse_motion_event
+from ..motion_event import is_alarm_push, parse_motion_event
 
 _LOGGER = logging.getLogger(__name__)
 ALARM_POLL_INTERVAL = 15.0
@@ -142,6 +142,7 @@ class MotionEventListener:
         ] = []
         self._lock = threading.Lock()
         self._stop_poll = threading.Event()
+        self._poll_now = threading.Event()
         self._poll_thread: threading.Thread | None = None
         # Insertion-ordered so trimming drops the oldest ids, never recent ones.
         self._seen_alarm_keys: dict[tuple[str, str], None] = {}
@@ -221,6 +222,9 @@ class MotionEventListener:
 
         def on_message(_client, _userdata, msg):
             self._handle_payload(msg.payload, "mqtt")
+            if is_alarm_push(msg.payload):
+                # The push has no alarm type; the event log does.
+                self._poll_now.set()
 
         try:
             client = mqtt.Client(
@@ -279,6 +283,7 @@ class MotionEventListener:
 
     def _stop_alarm_poll(self) -> None:
         self._stop_poll.set()
+        self._poll_now.set()
         if self._poll_thread is not None:
             self._poll_thread.join(timeout=2)
             self._poll_thread = None
@@ -301,7 +306,8 @@ class MotionEventListener:
                     if self._reauthenticate_api()
                     else ALARM_POLL_ERROR_INTERVAL
                 )
-            self._stop_poll.wait(wait_s)
+            self._poll_now.wait(wait_s)
+            self._poll_now.clear()
 
     def _refresh_stale_mqtt_credentials(self) -> bool:
         """Log in again after the broker rejected the MQTT credentials."""
