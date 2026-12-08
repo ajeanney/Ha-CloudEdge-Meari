@@ -114,6 +114,9 @@ APP_PROFILE_CONFIG: dict[str, AppProfileConfig] = {
         vvp_stream_flag=0,
     ),
     "yesihome": AppProfileConfig("119", "6.2.0", "1061", REDIRECT_URL, "119"),
+    "czeview": AppProfileConfig(
+        "141", "6.2.2", "622", REDIRECT_URL, "141", encrypted_login=True
+    ),
 }
 
 PLATFORM_REGIONS = {"eu", "us", "as", "cn"}
