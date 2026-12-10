@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import io
 import json
 import logging
 import shutil
-import subprocess
 import sys
 from pathlib import Path
+
+import segno
 
 from . import crypto
 from .auth import AuditLog, AuthService
@@ -103,14 +105,24 @@ def cmd_pair(settings: Settings) -> int:
     text = json.dumps(payload, separators=(",", ":"))
     until = dt.datetime.fromtimestamp(expires_at).strftime("%H:%M:%S")
     print(f"Pairing code (single use, valid until {until}):\n\n    {grouped}\n")
-    print("QR payload for the app:\n")
+    print("QR code for the app (the same content as text, below it):\n")
     print(f"    {text}\n")
-    if shutil.which("qrencode"):
-        # On standard input, never as an argument: arguments are visible to other users.
-        subprocess.run(["qrencode", "-t", "ANSIUTF8"], input=text.encode(), check=False)  # noqa: S603, S607
-    else:
-        print("(install `qrencode` to print a scannable QR code here)")
+    print(qr_for_terminal(text, colour=sys.stdout.isatty()))
     return 0
+
+
+def qr_for_terminal(text: str, *, colour: bool) -> str:
+    """``text`` as a QR code in half blocks.
+
+    Drawn in this process: the pairing code is never handed to another program,
+    whose arguments other users of the machine could read.
+    """
+    plain = io.StringIO()
+    segno.make(text, error="m", micro=False).terminal(out=plain, compact=True)
+    if not colour:
+        return plain.getvalue()
+    # White on black whatever the terminal theme: a phone does not read an inverted code.
+    return "".join(f"\x1b[97;40m{line}\x1b[0m\n" for line in plain.getvalue().splitlines())
 
 
 def cmd_devices(settings: Settings) -> int:

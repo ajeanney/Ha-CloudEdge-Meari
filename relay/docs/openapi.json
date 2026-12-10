@@ -4099,7 +4099,7 @@
           "Events"
         ],
         "summary": "What happened since the last call (long-poll)",
-        "description": "Kinds: `clip.created`, `clip.delivered`, `clip.deleted`, `camera.status`,\n`camera.settings`, `camera.siren`, `camera.light`, `camera.restarting`,\n`camera.added`, `camera.removed`.",
+        "description": "Kinds: `camera.detection`, `clip.created`, `clip.delivered`, `clip.deleted`,\n`camera.status`, `camera.settings`, `camera.siren`, `camera.light`, `camera.restarting`,\n`camera.added`, `camera.removed`.",
         "operationId": "events_v1_events_get",
         "parameters": [
           {
@@ -5183,7 +5183,8 @@
             "type": "integer",
             "enum": [
               30,
-              60
+              60,
+              120
             ],
             "title": "Clip Length Seconds"
           },
@@ -5237,7 +5238,8 @@
                 "type": "integer",
                 "enum": [
                   30,
-                  60
+                  60,
+                  120
                 ]
               },
               {

@@ -11,10 +11,12 @@ from pathlib import Path
 from typing import Any, Iterator
 
 import pytest
+import segno
 from cryptography.exceptions import InvalidTag
 from fastapi.testclient import TestClient
 
 import relay.recorder as recorder_module
+from relay.__main__ import qr_for_terminal
 from conftest import BASE_URL, Phone, make_settings, new_phone, wait_until
 from relay.app import create_app
 from relay.backend import CameraBackend, FakeBackend
@@ -613,4 +615,19 @@ def test_live_segments_go_to_a_private_unpredictable_folder(relay: Any, client: 
 
 def test_the_pairing_code_is_never_a_process_argument() -> None:
     source = (Path(__file__).resolve().parent.parent / "relay" / "__main__.py").read_text()
-    assert '["qrencode", "-t", "ANSIUTF8"], input=' in source
+    # The QR code is drawn inside the relay: no other program ever receives the code.
+    assert "subprocess" not in source and "qrencode" not in source
+
+
+def test_the_pairing_qr_code_is_complete_and_white_on_black() -> None:
+    text = '{"v":1,"hosts":["192.0.2.10"],"port":8443,"tls":true,"pin":"x","code":"ABCD-EFGH-JKLM-NPQR-STUV"}'
+    plain = qr_for_terminal(text, colour=False).splitlines()
+    assert plain and all(set(line) <= set(" ▀▄█") for line in plain)
+    drawn: list[list[int]] = []  # 1 = dark module; a space shows the black background
+    for line in plain:
+        drawn.append([0 if char in "▀█" else 1 for char in line])
+        drawn.append([0 if char in "▄█" else 1 for char in line])
+    wanted = [[int(bool(v)) for v in row] for row in segno.make(text, error="m", micro=False).matrix_iter(border=4)]
+    assert drawn[: len(wanted)] == wanted
+    # A light terminal theme must not invert the code: a phone would not read it.
+    assert qr_for_terminal(text, colour=True).splitlines() == [f"\x1b[97;40m{line}\x1b[0m" for line in plain]

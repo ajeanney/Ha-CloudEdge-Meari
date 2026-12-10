@@ -19,7 +19,7 @@ import logging
 import re
 import time
 from dataclasses import asdict
-from typing import Any, AsyncIterator, Callable
+from typing import Any, AsyncIterator, Callable, get_args
 
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -673,9 +673,10 @@ def create_app(settings: Settings, backend: CameraBackend | None = None) -> Fast
     # --- settings -----------------------------------------------------------
 
     def settings_out(row: dict[str, Any]) -> s.SettingsOut:
+        length = int(row["clip_length"])
         return s.SettingsOut(
             detection_enabled=bool(row["detection_enabled"]), detection_type=row["detection_type"],
-            clip_length_seconds=60 if int(row["clip_length"]) == 60 else 30,
+            clip_length_seconds=length if length in get_args(s.ClipLength) else 30,
             auto_siren=bool(row["auto_siren"]),
         )
 
@@ -960,8 +961,8 @@ def create_app(settings: Settings, backend: CameraBackend | None = None) -> Fast
         after: int | None = Query(None, ge=0, description="Omit on the first call."),
         wait: int = Query(0, ge=0, le=25, description="Seconds to wait when nothing is new."),
     ) -> s.EventsOut:
-        """Kinds: `clip.created`, `clip.delivered`, `clip.deleted`, `camera.status`,
-        `camera.settings`, `camera.siren`, `camera.light`, `camera.restarting`,
+        """Kinds: `camera.detection`, `clip.created`, `clip.delivered`, `clip.deleted`,
+        `camera.status`, `camera.settings`, `camera.siren`, `camera.light`, `camera.restarting`,
         `camera.added`, `camera.removed`."""
         if after is None:
             return s.EventsOut(events=[], next=relay.store.last_event_seq())

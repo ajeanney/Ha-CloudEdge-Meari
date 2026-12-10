@@ -2506,9 +2506,9 @@ paths:
       tags:
       - Events
       summary: What happened since the last call (long-poll)
-      description: 'Kinds: `clip.created`, `clip.delivered`, `clip.deleted`, `camera.status`,
+      description: 'Kinds: `camera.detection`, `clip.created`, `clip.delivered`, `clip.deleted`,
 
-        `camera.settings`, `camera.siren`, `camera.light`, `camera.restarting`,
+        `camera.status`, `camera.settings`, `camera.siren`, `camera.light`, `camera.restarting`,
 
         `camera.added`, `camera.removed`.'
       operationId: events_v1_events_get
@@ -3297,6 +3297,7 @@ components:
           enum:
           - 30
           - 60
+          - 120
           title: Clip Length Seconds
         auto_siren:
           type: boolean
@@ -3331,6 +3332,7 @@ components:
             enum:
             - 30
             - 60
+            - 120
           - type: 'null'
           title: Clip Length Seconds
         auto_siren:

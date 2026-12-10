@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import shutil
 import time
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
 import relay.recorder as recorder_module
 from conftest import Phone, new_phone, wait_until
+from relay import schemas
+from relay.events import build_push_payload
 
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
 
@@ -103,6 +105,10 @@ def test_settings_round_trip(relay: Any, client: Any, phone: Phone, camera_id: s
     assert state.detection_type == "person" and state.auto_siren is True
     assert client.patch(url, headers=h, json={}).status_code == 400
     assert client.patch(url, headers=h, json={"clip_length_seconds": 45}).status_code == 400
+    two_minutes = client.patch(url, headers=h, json={"clip_length_seconds": 120})
+    assert two_minutes.status_code == 200 and two_minutes.json()["clip_length_seconds"] == 120
+    assert client.get(url, headers=h).json()["clip_length_seconds"] == 120
+    assert set(get_args(schemas.ClipLength)) == set(recorder_module.CLIP_LENGTHS)
 
 
 def test_wifi_setup(relay: Any, client: Any, phone: Phone, camera_id: str) -> None:
@@ -201,8 +207,9 @@ def test_motion_becomes_a_sealed_clip_erased_on_ack(
     backend.trigger_motion(serial_of(relay, camera_id), "person")
     assert wait_until(lambda: relay.store.list_clips(day=None, camera_id=None, clip_type=None, before=None, limit=5), 40)
 
-    created = client.get(f"/v1/events?after={cursor}", headers=h).json()["events"]
-    assert created[0]["kind"] == "clip.created" and created[0]["payload"]["type"] == "person"
+    events = client.get(f"/v1/events?after={cursor}", headers=h).json()["events"]
+    assert [e["kind"] for e in events] == ["camera.detection", "clip.created"]
+    assert all(e["payload"]["type"] == "person" for e in events)
     listing = client.get("/v1/clips?type=person", headers=h).json()
     clip = listing["clips"][0]
     assert clip["media_available"] is True and clip["type"] == "person" and clip["duration"] > 0
@@ -228,12 +235,36 @@ def test_motion_becomes_a_sealed_clip_erased_on_ack(
     assert client.get(f"/v1/clips/{clip['id']}", headers=h).status_code == 404
 
 
+def detections(relay: Any) -> list[dict[str, Any]]:
+    return [e for e in relay.store.events_after(0) if e["kind"] == "camera.detection"]
+
+
+def test_a_detection_is_announced_at_once_without_waiting_for_its_clip(
+    relay: Any, client: Any, phone: Phone, camera_id: str, backend: Any
+) -> None:
+    h = phone.headers
+    cursor = client.get("/v1/events", headers=h).json()["next"]
+    backend.trigger_motion(serial_of(relay, camera_id), "person")
+
+    first = client.get(f"/v1/events?after={cursor}&wait=5", headers=h).json()["events"][0]
+    assert first["kind"] == "camera.detection"
+    assert first["payload"]["camera_id"] == camera_id and first["payload"]["type"] == "person"
+    assert relay.store.list_clips(day=None, camera_id=None, clip_type=None, before=None, limit=5) == []
+
+    push = build_push_payload(first["kind"], first["payload"])
+    assert push is not None and push["aps"]["alert"]["loc-key"] == "PUSH_DETECTION_PERSON"
+    assert push["eyesedge"] == {"kind": "camera.detection", "camera_id": camera_id}
+    clip_event = {"clip_id": "c", "camera_id": camera_id, "type": "person"}
+    assert build_push_payload("clip.created", clip_event) is None  # one notification per detection
+
+
 def test_nothing_is_recorded_when_no_device_is_paired(relay: Any, client: Any, backend: Any) -> None:
     serial = backend.list_cameras()[0].serial
     relay.store.set_camera_added(relay.store.camera_by_serial(serial)["id"], True)
     backend.trigger_motion(serial, "person")
     time.sleep(0.5)
     assert relay.store.list_clips(day=None, camera_id=None, clip_type=None, before=None, limit=5) == []
+    assert detections(relay) == []
     assert not relay.hubs.watching(serial)
 
 
@@ -243,6 +274,7 @@ def test_detection_off_records_nothing(relay: Any, client: Any, phone: Phone, ca
     backend.trigger_motion(serial_of(relay, camera_id), "person")
     time.sleep(0.5)
     assert relay.store.list_clips(day=None, camera_id=None, clip_type=None, before=None, limit=5) == []
+    assert detections(relay) == []
 
 
 @needs_ffmpeg

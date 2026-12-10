@@ -73,7 +73,7 @@ Un vrai serveur TLS, attaqué avec des connexions brutes.
 | Relecture indépendante | un appareil pouvait retirer tous les autres | règle d'ancienneté |
 | Relecture indépendante | cinq mauvais codes bloquaient l'appairage de tous | blocage supprimé (le code est impossible à deviner) |
 | Relecture indépendante | un cloud lent figeait toutes les requêtes | le verrou n'est plus tenu pendant l'appel à la caméra |
-| Relecture indépendante | code d'appairage visible dans les arguments de `qrencode` | passé par l'entrée standard |
+| Relecture indépendante | code d'appairage visible dans les arguments de `qrencode` | QR code dessiné par le relais lui-même : le code n'est remis à aucun autre programme |
 | Relecture indépendante | dossier temporaire au nom prévisible | nom aléatoire, création exclusive |
 | Relecture indépendante | corps de requête envoyé au compte-gouttes ; poignée de main TLS jamais finie | délais de 10 s |
 | Relecture indépendante | adresse falsifiable depuis la machine ; journal et stockage sans limite ; lecteur de flux figé gardant la caméra active ; clé remise à un appareil retiré pendant l'enregistrement | corrigés, chacun avec son test |

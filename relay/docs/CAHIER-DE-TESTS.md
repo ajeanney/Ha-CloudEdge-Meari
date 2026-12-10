@@ -142,6 +142,9 @@ Reste à faire : couper l'accès Internet de la caméra sur le routeur et rejoue
 la colonne `onvif` ; puis sirène, avertissement et lumière (par le cloud, donc
 en `hybrid`).
 
+La durée de séquence de 2 minutes (`clip_length_seconds: 120`), ajoutée après
+ces essais, n'est vérifiée que sur la caméra simulée : à rejouer comme T13.
+
 ## Consigner les résultats suivants
 
 Reporter ici, ou joindre `fieldtest-report.json`.

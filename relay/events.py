@@ -30,10 +30,12 @@ APNS_TOKEN_RE = re.compile(r"^[0-9a-f]{64,200}$")
 APNS_JWT_TTL_S = 45 * 60
 
 #: Event kind -> localisation key the app must define in its string catalog.
+#: A detection is announced when it happens (``camera.detection``), not when
+#: its clip is ready (``clip.created``): the clip comes one clip length later.
 PUSH_KEYS = {
-    ("clip.created", "person"): "PUSH_DETECTION_PERSON",
-    ("clip.created", "animal"): "PUSH_DETECTION_ANIMAL",
-    ("clip.created", "any_motion"): "PUSH_DETECTION_MOTION",
+    ("camera.detection", "person"): "PUSH_DETECTION_PERSON",
+    ("camera.detection", "animal"): "PUSH_DETECTION_ANIMAL",
+    ("camera.detection", "any_motion"): "PUSH_DETECTION_MOTION",
     ("camera.status", "disconnected"): "PUSH_CAMERA_DISCONNECTED",
     ("camera.status", "connected"): "PUSH_CAMERA_RECONNECTED",
 }
@@ -95,20 +97,17 @@ def _log_task_error(task: asyncio.Future[Any]) -> None:
 
 def build_push_payload(kind: str, payload: dict[str, Any]) -> dict[str, Any] | None:
     """The APNs body for an event, or None when that event is not announced."""
-    qualifier = payload.get("type") if kind == "clip.created" else payload.get("status")
+    qualifier = payload.get("type") if kind == "camera.detection" else payload.get("status")
     key = PUSH_KEYS.get((kind, str(qualifier)))
     if key is None:
         return None
-    extra = {"kind": kind, "camera_id": payload.get("camera_id")}
-    if payload.get("clip_id"):
-        extra["clip_id"] = payload["clip_id"]
     return {
         "aps": {
             "alert": {"loc-key": key, "loc-args": [str(payload.get("serial", ""))]},
             "sound": "default",
             "thread-id": str(payload.get("camera_id", "")),
         },
-        "eyesedge": extra,
+        "eyesedge": {"kind": kind, "camera_id": payload.get("camera_id")},
     }
 
 

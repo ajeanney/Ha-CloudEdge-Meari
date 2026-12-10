@@ -7,6 +7,8 @@ Swagger fait foi.
 - Version de l'API : `v1` (préfixe de tous les chemins).
 - Format : JSON en UTF-8, sauf les médias.
 - Le relais ne parle qu'à l'application : jamais de navigateur, jamais de tiers.
+- Pour le product owner et le designer : [`CAPACITES.md`](CAPACITES.md) dit la
+  même chose fonction par fonction, sans le code.
 
 ## 1. Ce qu'est le relais
 
@@ -62,7 +64,8 @@ est gardé dans le Keychain avec l'identifiant de l'appareil.
 ## 3. Appairage (une seule fois par appareil)
 
 L'utilisateur lance `python -m relay pair` sur le relais. Le terminal affiche
-un code à usage unique (valable 10 minutes) et ce contenu de QR code :
+un code à usage unique (valable 10 minutes), puis dessine le QR code à lire
+avec l'application. Le QR code contient :
 
 ```json
 {"v":1,"hosts":["100.64.0.5"],"port":8443,"tls":true,"pin":"<base64>","code":"ABCD-EFGH-JKLM-NPQR-STUV"}
@@ -135,6 +138,7 @@ Les identifiants (`camera_id`, `clip_id`, `device_id`) sont 32 caractères hexad
 |---|---|
 | Liste des caméras | `GET /v1/cameras` |
 | Point d'état et libellé | champ `status` de chaque caméra |
+| Image d'aperçu de la carte | `GET /v1/cameras/{id}/snapshot` (JPEG) |
 | Suivre les changements | `GET /v1/events` (§ 6) |
 
 | `status` | Libellé de la maquette |
@@ -149,16 +153,36 @@ Les identifiants (`camera_id`, `clip_id`, `device_id`) sont 32 caractères hexad
 commandes dont la capacité est `false`. `state` donne l'état courant
 (`light_on`, `siren_on`, `detection_enabled`, `quality`).
 
+**Image d'aperçu.** `snapshot` rend la dernière image fixe que le relais
+détient. Elle vient du cloud du fabricant : sa fraîcheur n'est pas garantie,
+et elle n'existe pas quand le relais tourne sans le cloud. `404 no_snapshot`
+est donc un cas normal : montrer alors la vignette de la dernière séquence
+(`GET /v1/clips/{id}/thumbnail`), ou un fond neutre. La demander une fois à
+l'affichage de la liste, pas en boucle.
+
+**Passage à « Déconnectée ».** En pilotage local, la caméra passe
+`disconnected` après trois échanges ratés de suite : de 10 à 35 secondes
+(calculé, pas mesuré sur la caméra). En pilotage par le seul cloud, l'état est
+relu toutes les 30 secondes. Dans les deux cas, un seul événement
+`camera.status` et une seule notification par changement d'état.
+
 ### E-02 Ajouter / reconfigurer une caméra
 
 | Étape | Appel |
 |---|---|
 | Caméras du compte pas encore dans l'app | `GET /v1/cameras/available` |
-| La caméra cherche les réseaux | `POST /v1/cameras/{id}/wifi/scan` (jusqu'à 15 s) |
+| Montrer la caméra dans l'app | `POST /v1/cameras {"camera_id":"…"}` |
+| La caméra cherche les réseaux | `POST /v1/cameras/{id}/wifi/scan` (15 s environ) |
 | Envoyer réseau + mot de passe | `POST /v1/cameras/{id}/wifi` → `202 {"state":"connecting"}` |
 | Suivre la connexion | `GET /v1/cameras/{id}/wifi` toutes les 2 s |
-| Montrer la caméra dans l'app | `POST /v1/cameras {"camera_id":"…"}` |
 
+- **Ajouter d'abord.** Les trois routes `wifi` ne connaissent qu'une caméra
+  déjà ajoutée par `POST /v1/cameras` : sur une caméra de `available`, elles
+  répondent `404 camera_not_found`.
+- Ces routes changent le Wi-Fi d'une caméra **en ligne**. Ce n'est pas une
+  première mise en service (voir la limite connue plus bas).
+- La recherche rend ce que la caméra a trouvé en 12 secondes ; passé ce délai
+  elle rend une liste vide, pas une erreur. Proposer alors de relancer.
 - `networks` est déjà trié du plus fort au plus faible ; afficher le nom seul.
 - Liste vide → état « Aucun réseau Wi-Fi 2,4 GHz ».
 - `camera_timeout` (504) ou `camera_offline` (503) → « La caméra ne répond pas ».
@@ -206,7 +230,8 @@ et ne demandent pas le jeton.
 | `ts_url` (MPEG-TS continu) | lecteur maison à faible délai | 1 à 2 s |
 
 - La playlist HLS existe en 1 seconde environ quand le relais tient le flux
-  local ouvert, en 6 à 15 secondes sinon : attendre `ready: true` (réponse du
+  local ouvert (c'est le réglage du relais réel, `RELAY_PREROLL_SECONDS=6`),
+  en 6 à 15 secondes sinon : attendre `ready: true` (réponse du
   keepalive) ou simplement la demander, le relais patiente jusqu'à 20 s.
 - **Sans keepalive, la session meurt en 60 s** et le ticket ne vaut plus rien
   (`404`). Durée maximale : 30 minutes, puis en rouvrir une.
@@ -264,6 +289,9 @@ direct à ce moment.
   avant l'appairage de cet appareil → elle n'est lisible que depuis iCloud.
   Cet appareil ne peut alors ni l'accuser ni la supprimer du relais tant que
   la vidéo y est encore.
+- Une séquence a l'image et le son du flux de la caméra, copiés sans
+  réencodage : QHD 2304×1296 sur la LC323. Quand le relais tient le flux
+  ouvert, elle commence quelques secondes avant la détection.
 - Le relais garde 2 Go de séquences au plus : au-delà, les plus anciennes non
   récupérées sont effacées (`media_available` passe à `false`).
 - Sans `ack`, le relais efface de lui-même au bout de 30 jours.
@@ -278,7 +306,7 @@ direct à ce moment.
 |---|---|---|
 | Détection | `detection_enabled` | `true` / `false` |
 | Type de détection | `detection_type` | `person`, `animal`, `any_motion` (limité à `capabilities.detection_types`) |
-| Durée des séquences | `clip_length_seconds` | `30` ou `60` |
+| Durée des séquences | `clip_length_seconds` | `30`, `60` ou `120` |
 | Sirène automatique | `auto_siren` | `true` / `false` |
 
 | Action | Appel |
@@ -310,10 +338,15 @@ lignes dont `can_unpair` est `true`.
 Une notification ne contient ni image ni nom : seulement une clé de texte et
 des identifiants.
 
+La notification de détection part **dès la détection** (événement
+`camera.detection`), sans attendre la fin de l'enregistrement : la séquence
+n'existe pas encore, la notification ne porte donc pas de `clip_id`. Une seule
+notification par détection : `clip.created` n'en envoie pas.
+
 ```json
 {"aps":{"alert":{"loc-key":"PUSH_DETECTION_PERSON","loc-args":["128565198"]},
         "sound":"default","thread-id":"<camera_id>"},
- "eyesedge":{"kind":"clip.created","camera_id":"…","clip_id":"…"}}
+ "eyesedge":{"kind":"camera.detection","camera_id":"…"}}
 ```
 
 Clés à définir dans le catalogue de chaînes (FR et EN), avec `%@` = numéro de série :
@@ -332,6 +365,7 @@ requête à 35 s.
 
 | `kind` | `payload` | À faire |
 |---|---|---|
+| `camera.detection` | `camera_id`, `serial`, `type`, `detected_at` | rien à l'écran : une détection vient d'avoir lieu, sa séquence suit par `clip.created`, sauf si l'enregistrement échoue ; une détection pendant un enregistrement en cours n'est pas annoncée ; c'est l'événement qui déclenche la notification |
 | `clip.created` | `clip_id`, `camera_id`, `serial`, `type`, `started_at` | ajouter la ligne « Nouvelle », lancer le téléchargement |
 | `clip.delivered` | `clip_id`, `camera_id` | un autre appareil l'a mise dans iCloud |
 | `clip.deleted` | `clip_id`, `camera_id` | retirer la ligne |

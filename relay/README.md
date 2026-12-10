@@ -32,7 +32,7 @@ The relay refuses to start if the secrets file is readable by other users.
 ```bash
 python -m relay check      # validate the configuration, show nothing secret
 python -m relay serve      # start the API (HTTPS, port 8443)
-python -m relay pair       # print a one-time pairing code and its QR payload
+python -m relay pair       # print a one-time pairing code and draw its QR code
 python -m relay devices    # list paired devices
 python -m relay revoke ID  # unpair one
 ```

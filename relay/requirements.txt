@@ -3,4 +3,5 @@ uvicorn>=0.30
 cryptography>=43
 httpx[http2]>=0.27
 pyyaml>=6
+segno>=1.6
 pytest>=8

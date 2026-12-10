@@ -38,7 +38,7 @@ _LOGGER = logging.getLogger(__name__)
 MAX_CLIP_BYTES = 200 * 1024 * 1024
 MIN_CLIP_BYTES = 2048
 FIRST_BYTE_TIMEOUT_S = 25.0
-CLIP_LENGTHS = (30, 60)
+CLIP_LENGTHS = (30, 60, 120)  # the same list as schemas.ClipLength
 
 
 def erase(path: Path) -> None:
@@ -249,6 +249,16 @@ class Recorder:
             if serial in self._active:
                 return  # one clip at a time per camera
             self._active.add(serial)
+        # Announced now, not with the clip: the notification must not wait for the recording.
+        self._bus.publish(
+            "camera.detection",
+            {
+                "camera_id": str(camera["id"]),
+                "serial": str(camera["display_serial"] or camera["serial"]),
+                "type": detection_type,
+                "detected_at": int(time.time()),
+            },
+        )
         try:
             await asyncio.to_thread(self._record, camera, detection_type)
         except Exception:

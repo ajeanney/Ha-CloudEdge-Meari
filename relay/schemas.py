@@ -10,6 +10,7 @@ HEX32 = r"^[0-9a-f]{32}$"
 Id = Annotated[str, StringConstraints(pattern=HEX32)]
 B64Key = Annotated[str, StringConstraints(min_length=80, max_length=96, pattern=r"^[A-Za-z0-9+/=]+$")]
 DetectionType = Literal["person", "animal", "any_motion"]
+ClipLength = Literal[30, 60, 120]
 Quality = Literal["auto", "sd", "hd", "qhd"]
 CameraStatus = Literal["connected", "disconnected", "needs_setup", "checking"]
 
@@ -172,14 +173,14 @@ class PositionsOut(Response):
 class SettingsOut(Response):
     detection_enabled: bool
     detection_type: DetectionType
-    clip_length_seconds: Literal[30, 60]
+    clip_length_seconds: ClipLength
     auto_siren: bool
 
 
 class SettingsPatch(Request):
     detection_enabled: bool | None = None
     detection_type: DetectionType | None = None
-    clip_length_seconds: Literal[30, 60] | None = None
+    clip_length_seconds: ClipLength | None = None
     auto_siren: bool | None = None
 
 
