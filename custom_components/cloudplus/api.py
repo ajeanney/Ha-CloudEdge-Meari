@@ -443,8 +443,8 @@ class MeariApiClient:
         """Per-device auth params the OpenAPI device endpoints now require.
 
         Meari added a per-device ``token`` (the device's ``deviceSignature``)
-        alongside ``t`` and ``clientid`` on /openapi/device/config and
-        /openapi/device/awaken. Both values are already present in the
+        alongside ``t`` and ``clientid`` on /openapi/device/config,
+        /openapi/device/awaken and /openapi/device/status. Both values are already present in the
         device-list payload. Without them the server answers
         ``{'errid': 401, 'errstr': 'Authorization Failed'}``.
         """
@@ -467,7 +467,7 @@ class MeariApiClient:
         self._apply_platform_defaults()
         if not self.openapi_server or not self.access_id or not self.access_key:
             raise RuntimeError("OpenAPI credentials unavailable")
-        if path in ("/openapi/device/config", "/openapi/device/awaken") and (
+        if path in ("/openapi/device/config", "/openapi/device/awaken", "/openapi/device/status") and (
             "token" not in params
         ):
             params.update(self._device_config_auth(params.get("deviceid", "")))
@@ -839,7 +839,11 @@ class MeariApiClient:
         return []
 
     def get_device_status(self, sn_num: str) -> str:
-        """Query device status via OpenAPI. Returns online/offline/dormancy."""
+        """Query the IoT server's status for a device.
+
+        ``online``, ``dormancy`` (a sleeping battery camera), ``offline`` or
+        ``notfound`` (the device is not connected); ``unknown`` on failure.
+        """
         device_id = format_sn(sn_num)
         params = {"action": "query", "deviceid": device_id}
         try:
