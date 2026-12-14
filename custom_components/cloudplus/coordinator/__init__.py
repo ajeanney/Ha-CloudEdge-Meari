@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant
 from ..api import MeariApiClient
 from ..const import (
     CONF_MOTION_TIMEOUT,
+    CONF_MOTION_WAKE,
     CONF_STREAM_HOST_MODE,
     CONF_STREAM_QUALITY,
     DEFAULT_MOTION_TIMEOUT,
@@ -127,12 +128,11 @@ class CloudEdgeMeariCoordinator(CoordinatorStateMixin):
         self._motion_type = ""
         self._motion_detected = False
         self._last_motion_time = 0.0
-        self._motion_wake_enabled = True
-        self._motion_timeout = int(
-            (entry.options if entry else {}).get(CONF_MOTION_TIMEOUT, DEFAULT_MOTION_TIMEOUT)
-        )
-        self._status_poll_interval = status_poll_interval(entry.options if entry else None)
-        host_mode = entry.options.get(CONF_STREAM_HOST_MODE) if entry else None
+        options = entry.options if entry else {}
+        self._motion_wake_enabled = bool(options.get(CONF_MOTION_WAKE, True))
+        self._motion_timeout = int(options.get(CONF_MOTION_TIMEOUT, DEFAULT_MOTION_TIMEOUT))
+        self._status_poll_interval = status_poll_interval(options)
+        host_mode = options.get(CONF_STREAM_HOST_MODE)
         self._stream_host_mode = host_mode if host_mode in STREAM_HOST_MODES else "ip"
         self._initial_frame_grab = bool(initial_frame_grab)
         self._initial_grab_timeout = max(30.0, float(initial_grab_timeout))

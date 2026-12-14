@@ -13,7 +13,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_CHARGING_MODE, CONF_CHARGING_RESTORE, DOMAIN
+from .const import CONF_CHARGING_MODE, CONF_CHARGING_RESTORE, CONF_MOTION_WAKE, DOMAIN
 from .coordinator import CloudEdgeMeariCoordinator
 from .coordinator.state import CHARGING_OFF_ONLY, CHARGING_OFF_SETTINGS
 from .entity import CloudEdgeMeariEntity, CloudEdgeMeariIotEntity
@@ -234,7 +234,7 @@ class CloudEdgeMeariIotSwitch(CloudEdgeMeariIotEntity, SwitchEntity):
 
 
 class CloudEdgeMeariMotionWakeSwitch(CloudEdgeMeariEntity, SwitchEntity):
-    """Switch to enable / disable automatic wake on motion."""
+    """Switch to enable / disable automatic wake on motion, saved in the entry options."""
 
     _attr_name = "Wake on Motion"
     _attr_icon = "mdi:motion-sensor"
@@ -251,12 +251,17 @@ class CloudEdgeMeariMotionWakeSwitch(CloudEdgeMeariEntity, SwitchEntity):
 
     async def async_turn_on(self, **_kwargs: Any) -> None:
         """Enable wake on motion."""
-        self._coordinator.set_motion_wake_enabled(True)
-        self.async_write_ha_state()
+        self._set(True)
 
     async def async_turn_off(self, **_kwargs: Any) -> None:
         """Disable wake on motion."""
-        self._coordinator.set_motion_wake_enabled(False)
+        self._set(False)
+
+    def _set(self, enabled: bool) -> None:
+        self._coordinator.set_motion_wake_enabled(enabled)
+        self.hass.config_entries.async_update_entry(
+            self._entry, options={**self._entry.options, CONF_MOTION_WAKE: enabled}
+        )
         self.async_write_ha_state()
 
 
