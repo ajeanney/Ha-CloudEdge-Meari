@@ -6,6 +6,13 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
+from ..const import (
+    CONF_STATUS_POLL_INTERVAL,
+    DEFAULT_STATUS_POLL_INTERVAL,
+    MAX_STATUS_POLL_INTERVAL,
+    MIN_STATUS_POLL_INTERVAL,
+)
+
 
 def as_int(value: Any, default: int = 0) -> int:
     """Return *value* as int, or *default* when conversion is not possible."""
@@ -23,6 +30,13 @@ def capability_value(caps: Mapping[str, Any], name: str | None) -> int | None:
     return value if value >= 0 else None
 
 
+def status_poll_interval(options: Mapping[str, Any] | None) -> float:
+    """Return the configured IoT status poll interval in seconds, clamped."""
+    raw = (options or {}).get(CONF_STATUS_POLL_INTERVAL)
+    value = as_int(raw, DEFAULT_STATUS_POLL_INTERVAL)
+    return float(min(MAX_STATUS_POLL_INTERVAL, max(MIN_STATUS_POLL_INTERVAL, value)))
+
+
 def parse_capabilities(device: Mapping[str, Any]) -> dict[str, Any]:
     """Return the device capability.caps dictionary."""
     raw = device.get("capability") or {}
@@ -33,7 +47,13 @@ def parse_capabilities(device: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(parsed, Mapping):
         return {}
     caps = parsed.get("caps", parsed)
-    return dict(caps) if isinstance(caps, Mapping) else {}
+    if not isinstance(caps, Mapping):
+        return {}
+    caps = dict(caps)
+    # The vendor JSON keeps the capability version beside "caps", not inside it.
+    if "ver" not in caps and "ver" in parsed:
+        caps["ver"] = parsed["ver"]
+    return caps
 
 
 def normalize_iot_values(info: Mapping[Any, Any] | None) -> dict[int | str, Any]:

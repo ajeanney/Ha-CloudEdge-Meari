@@ -26,6 +26,10 @@ python debug.py stream --device-id <id> --duration 60 --quality QHD
 
 # Same, with verbose engine logs (put --debug BEFORE the subcommand)
 python debug.py --debug stream --device-id <id> --duration 30
+
+# Trace motion MQTT messages and IoT value changes (temperature, Wi-Fi, …)
+# until Ctrl+C; only new or changed keys are printed after the first dump
+python debug.py mqtt --iot-interval 30
 ```
 
 Credentials are read from `.env` (`EMAIL`, `PASSWORD`, `COUNTRY_CODE`,

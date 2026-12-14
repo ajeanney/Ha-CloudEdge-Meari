@@ -14,6 +14,7 @@ CONF_HOST_KEY = "host_key"
 CONF_MOTION_TIMEOUT = "motion_timeout"
 CONF_VIDEO_PASSWORD = "video_password"
 CONF_STREAM_QUALITY = "stream_quality"
+CONF_STATUS_POLL_INTERVAL = "status_poll_interval"
 CONF_LENS = "lens"
 CONF_STREAM_HOST_MODE = "stream_host_mode"
 STREAM_HOST_MODES = ("ip", "docker", "local")
@@ -22,6 +23,10 @@ CONF_CHARGING_MODE = "charging_mode"
 CONF_CHARGING_RESTORE = "charging_mode_restore"
 
 DEFAULT_MOTION_TIMEOUT = 120
+# Seconds between IoT status reads (sensors, switches, selects).
+DEFAULT_STATUS_POLL_INTERVAL = 300
+MIN_STATUS_POLL_INTERVAL = 15
+MAX_STATUS_POLL_INTERVAL = 3600
 DEFAULT_COUNTRY_CODE = "FR"
 DEFAULT_PHONE_CODE = "33"
 DEFAULT_APP_PROFILE = "cloudedge"
