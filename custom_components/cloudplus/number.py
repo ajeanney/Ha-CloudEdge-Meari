@@ -10,7 +10,7 @@ from homeassistant.const import PERCENTAGE, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
+from .const import CONF_MOTION_TIMEOUT, DOMAIN
 from .coordinator import CloudEdgeMeariCoordinator
 from .entity import CloudEdgeMeariEntity, CloudEdgeMeariIotNumericEntity
 from .meari_commands import (
@@ -184,7 +184,7 @@ class CloudEdgeMeariIotNumber(CloudEdgeMeariIotNumericEntity, NumberEntity):
 
 
 class CloudEdgeMeariMotionTimeout(CloudEdgeMeariEntity, NumberEntity):
-    """Number entity to control the motion-wake timeout (seconds)."""
+    """Number entity to control the motion-wake timeout (seconds), saved in the entry options."""
 
     _attr_name = "Motion Timeout"
     _attr_icon = "mdi:timer-outline"
@@ -207,4 +207,8 @@ class CloudEdgeMeariMotionTimeout(CloudEdgeMeariEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         """Update the motion timeout."""
         self._coordinator.set_motion_timeout(int(value))
+        self.hass.config_entries.async_update_entry(
+            self._entry,
+            options={**self._entry.options, CONF_MOTION_TIMEOUT: self._coordinator.motion_timeout},
+        )
         self.async_write_ha_state()
