@@ -578,7 +578,7 @@ class CoordinatorStateMixin:
         if not self._motion_detected:
             return
         motion_until = self._last_motion_time + float(self._motion_timeout)
-        if self._motion_wake_enabled and not self._motion_wake_held:
+        if self._is_snap and self._motion_wake_enabled and not self._motion_wake_held:
             self._live_deadline = max(self._live_deadline, motion_until)
         elif now >= motion_until:
             # Only the end of a live session clears Motion, and none runs here.

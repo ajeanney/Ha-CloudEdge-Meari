@@ -344,6 +344,7 @@ class CloudEdgeMeariCoordinator(CoordinatorStateMixin):
                 self._poll_status()
                 last_status_poll = now
             self._consume_wake_event()
+            self._track_motion(now)
             should_stream = (
                 self._stream_server.client_count > 0
                 or time.monotonic() < self._live_deadline

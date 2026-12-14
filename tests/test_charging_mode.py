@@ -109,6 +109,14 @@ class ChargingModeCoordinatorTests(unittest.TestCase):
         self.assertFalse(coord._motion_detected)
         self.assertEqual(coord._live_deadline, 0.0)
 
+    def test_motion_clears_after_timeout_on_a_mains_camera(self):
+        coord = make_coordinator()
+        coord._is_snap = False
+        coord._note_motion("motion")
+        coord._track_motion(time.monotonic() + coord._motion_timeout)
+        self.assertFalse(coord._motion_detected)
+        self.assertEqual(coord._live_deadline, 0.0)  # motion does not start a live session
+
     def test_motion_wakes_again_once_charging_mode_is_off(self):
         coord = make_coordinator(options={CONST.CONF_CHARGING_MODE: False})
         coord._note_motion("pir")
