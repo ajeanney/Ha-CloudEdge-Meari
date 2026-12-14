@@ -45,6 +45,7 @@ def api(*results: Any) -> Mock:
     client = Mock()
     client.openapi_server = "https://openapi.example"
     client.get_device_iot_config.side_effect = list(results)
+    client.get_device_status.return_value = "online"
     return client
 
 

@@ -123,7 +123,7 @@ Open any camera device → **Configure**:
 | Option            | Description |
 |-------------------|-------------|
 | Video password    | If you enabled **E2EE / video encryption** in the app, enter that 6-digit code here so the stream can be decrypted. Leave empty otherwise. |
-| Status poll interval | Seconds between reads of the camera's settings and sensor values (default 300, range 15–3600). Lower values refresh sensors faster at the cost of more cloud requests. |
+| Status poll interval | Seconds between reads of the camera's settings and sensor values (default 300, range 15–3600). Each read also checks whether the camera is reachable: while it is offline (unplugged, off Wi-Fi, out of battery; a sleeping battery camera is not offline) its entities are unavailable and Motion is cleared. Lower values refresh sensors and detect an offline camera faster at the cost of more cloud requests. |
 
 ### Per-account options
 

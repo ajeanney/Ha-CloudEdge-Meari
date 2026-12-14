@@ -50,6 +50,8 @@ from ..p2p_streamer import (
 from .iot import capability_value, iot_value, normalize_iot_values, supports_feature
 
 _LOGGER = logging.getLogger(__name__)
+# The IoT server's device status, read as the app does: a sleeping battery camera is dormant, not offline.
+DEVICE_STATUS_ONLINE = {"online": True, "dormancy": True, "offline": False, "notfound": False}
 
 # Every config entry logs in on its own, and the Meari cloud keeps one session per
 # account, so a read can fail with 401 because another entry (or the motion
@@ -99,6 +101,7 @@ class CoordinatorStateMixin:
     # Set by the Sleep button, cleared by Wake or by turning Wake on Motion on:
     # motion still updates the sensor but does not wake the camera again.
     _sleep_hold = False
+    _device_online = True  # the IoT server's device status, refreshed by each status poll
 
     # Battery freshness. Meari's battery data has no timestamp and the camera only
     # reports while awake, so a reading is dated by the real wake it followed.
@@ -116,7 +119,7 @@ class CoordinatorStateMixin:
 
     @property
     def available(self) -> bool:
-        return self._available
+        return self._available and self._device_online
 
     @property
     def latest_image(self) -> bytes | None:
@@ -710,6 +713,22 @@ class CoordinatorStateMixin:
         iot = self._read_iot_config(api, "Status poll")
         if iot is not None:
             self._apply_status_iot(iot)
+        status = api.get_device_status(self._sn_num)
+        online = DEVICE_STATUS_ONLINE.get(status)
+        if online is None or online == self._device_online:
+            return  # unchanged, or the query failed: keep the last state
+        self._device_online = online
+        if online:
+            _LOGGER.info("Camera %s is back online", self._sn_num)
+        else:
+            # The IoT values are the cloud's stored copy and stay readable, so only this tells.
+            _LOGGER.warning(
+                "Camera %s is offline (status=%s); its entities are unavailable until it is back",
+                self._sn_num,
+                status,
+            )
+            self._set_motion(False)
+        self._fire_update()
 
     def _read_iot_config(self, api: MeariApiClient, context: str) -> dict[str, Any] | None:
         """Read the device's IoT config, logging in again between failed attempts.
