@@ -21,12 +21,15 @@ HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 usage() {
     cat <<EOF
-Usage: $0 [--native[=PATTERN]] <app.apk | folder of split APKs | bundle.apkm/.xapk/.apks | package>
+Usage: $0 [--native[=PATTERN]] [--unpack] <app.apk | folder of split APKs | bundle.apkm/.xapk/.apks | package>
 
   A package name (e.g. com.cloudedge.smarteye) is pulled from the connected
   device (the redroid guest, or adb's only device).
   --native            also decompile the arm64 native libraries with Ghidra (slow)
   --native=PATTERN    only the libraries matching a shell pattern, e.g. 'libPPCS*'
+  --unpack            dump a packed app's real DEX files and loaded native
+                      libraries from the running app (takes a package name;
+                      needs root on the device; see docs/app-decompile.md)
 
 Output: tools/decompiled/<package>-<version>/ (see its INDEX.md).
 Guide: docs/app-decompile.md
@@ -84,7 +87,15 @@ write_index() {  # work package version packed
         echo
         echo "Generated $(date -u +%F) by \`tools/app_decompile.sh\`. jadx output is close to"
         echo "the original Java/Kotlin; Ghidra output is C-like pseudocode, not source."
-        [ "$4" = no ] || printf '\n**Packed (ijiami):** the real code is encrypted in this APK, so\n`jadx/sources` only holds the loader. Decompile the last unpacked version instead.\n'
+        case $4 in
+            no) ;;
+            unpacked)
+                printf '\n**Unpacked from memory (ijiami):** the real DEX files and loaded native\nlibraries were dumped from the running app. Classes that had not been loaded\nbefore the dump may still contain stubs, and VMP `native` methods are not in the\nDEX. See `logs/unpack.log` and docs/app-decompile.md.\n'
+                ;;
+            *)
+                printf '\n**Packed (ijiami):** the real code is encrypted in this APK, so\n`jadx/sources` only holds the loader. Run `tools/app_decompile.sh --unpack <package>`\nwhile the app runs on a rooted device (docs/app-decompile.md), or decompile the\nlast unpacked version (CloudEdge 6.3.7).\n'
+                ;;
+        esac
         echo
         echo "## Layout"
         echo
@@ -110,11 +121,12 @@ write_index() {  # work package version packed
 }
 
 main() {
-    local native="" target work packed=no apk pkg version dest
+    local native="" target work packed=no apk pkg version dest unpack=no
     while [ $# -gt 0 ]; do
         case $1 in
             --native) native='*' ;;
             --native=*) native=${1#--native=} ;;
+            --unpack) unpack=yes ;;
             -h | --help) usage; exit 0 ;;
             -*) usage; exit 2 ;;
             *) [ -z "${target:-}" ] || { usage; exit 2; }; target=$1 ;;
@@ -123,26 +135,46 @@ main() {
     done
     [ -n "${target:-}" ] || { usage; exit 2; }
 
-    if [ -e "$target" ]; then
-        collect_apks "$target"
-    else
+    if [ "$unpack" = yes ]; then
+        case $target in
+            */* | *.apk | *.apkm | *.xapk | *.apks)
+                die "--unpack takes an installed package name (the app must be running on a rooted device)" ;;
+        esac
+        need python3
         pick_device
         scratch_dir
-        note "pulling $target from $ANDROID_SERIAL"
-        pull_package "$target" "$SCRATCH/pulled"
-        collect_apks "$SCRATCH/pulled"
+        note "dumping $target from the running app on $ANDROID_SERIAL"
+        if ! python3 "$HERE/app_unpack.py" --package "$target" --output "$SCRATCH/rebuilt.apk" \
+            >"$SCRATCH/unpack.log" 2>&1; then
+            cat "$SCRATCH/unpack.log" >&2
+            die "could not unpack $target (see the message above and docs/app-decompile.md)"
+        fi
+        cat "$SCRATCH/unpack.log" >&2
+        APKS=("$SCRATCH/rebuilt.apk")
+        packed=unpacked
+    else
+        if [ -e "$target" ]; then
+            collect_apks "$target"
+        else
+            pick_device
+            scratch_dir
+            note "pulling $target from $ANDROID_SERIAL"
+            pull_package "$target" "$SCRATCH/pulled"
+            collect_apks "$SCRATCH/pulled"
+        fi
+        for apk in "${APKS[@]}"; do
+            unzip -Z1 "$apk" 'assets/ijm_lib/*' >/dev/null 2>&1 && packed=yes
+        done
+        [ "$packed" = no ] ||
+            warn "this version is packed (ijiami): its Java code is encrypted; run '$0 --unpack <package>' while the app runs on a rooted device (see docs/app-decompile.md), or decompile an unpacked version"
     fi
-    for apk in "${APKS[@]}"; do
-        unzip -Z1 "$apk" 'assets/ijm_lib/*' >/dev/null 2>&1 && packed=yes
-    done
-    [ "$packed" = no ] ||
-        warn "this version is packed (ijiami): its Java code is encrypted, jadx will only show the loader; decompile the last unpacked version instead"
 
     # Built next to the final folder so the move is instant; left over only if a
     # run fails. No leading dot: Ghidra rejects project paths that contain one.
     work=$DECOMPILE_DIR/in-progress
     rm -rf "$work"
     mkdir -p "$work/logs"
+    [ "$unpack" = no ] || cp "$SCRATCH/unpack.log" "$work/logs/unpack.log"
     note "jadx: decompiling ${#APKS[@]} APK file(s), a few minutes"
     run_jadx --show-bad-code --deobf --deobf-cfg-file-mode overwrite \
         --use-kotlin-methods-for-var-names apply-and-hide --comments-level info \

@@ -26,7 +26,7 @@ regression tests live in `tests/`. Validate with [debug.py](debug.py).
 | [custom_components/cloudplus/p2p_streamer/](custom_components/cloudplus/p2p_streamer/) | Protocol stack: discovery → signaling → ICE/TURN → KCP → VVP. |
 | [debug_tools/](debug_tools/) + [debug.py](debug.py) | CLI harness — same code path as HA, drives ffplay. |
 | [tools/app_capture.sh](tools/app_capture.sh) | User-facing recorder of the official app's traffic (any rooted adb device, or redroid). |
-| [tools/app_decompile.sh](tools/app_decompile.sh) | Decompiles an official app (jadx; `--native` adds Ghidra) into `tools/decompiled/`. |
+| [tools/app_decompile.sh](tools/app_decompile.sh) | Decompiles an official app (jadx; `--native` adds Ghidra; `--unpack` dumps packed apps from memory via [tools/app_unpack.py](tools/app_unpack.py)) into `tools/decompiled/`. |
 | [tools/lib/](tools/lib/) | Shell helpers shared by `tools/*.sh` (messages, downloads, Java lookup, APK bundles, adb). Add shared code here, not to one tool. |
 | [docs/](docs/) | Architecture, protocol, streaming, motion, diagnosis. |
 

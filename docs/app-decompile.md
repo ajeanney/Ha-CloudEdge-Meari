@@ -17,6 +17,7 @@ libraries that hold the P2P and video code.
 ./tools/app_decompile.sh com.cloudedge.smarteye             # pull it from the redroid guest or adb's only device
 ./tools/app_decompile.sh --native com.cloudedge.smarteye    # also decompile all arm64 native libraries (slow)
 ./tools/app_decompile.sh --native='libmr*' cloudedge.apkm   # only the native libraries matching a pattern
+./tools/app_decompile.sh --unpack com.cloudedge.smarteye    # packed app: dump DEX/libs from the running app (root)
 ```
 
 Output goes to `tools/decompiled/<package>-<version>/` (gitignored). Running
@@ -38,9 +39,10 @@ APKMirror, or install it on redroid and pass the package name (see
 
 ## Requirements
 
-Bash, `unzip`, `curl`, and a JDK: 11+ for jadx, 21+ for `--native`. The script
-finds one in `JAVA_HOME`, on `PATH` or in the usual install folders, so an
-older default `java` is fine. jadx and Ghidra are used when installed;
+Bash, `unzip`, `curl`, and a JDK: 11+ for jadx, 21+ for `--native`. `--unpack`
+also needs `python3` (3.12+) and a rooted device with `adb` (the redroid guest
+works). The script finds a JDK in `JAVA_HOME`, on `PATH` or in the usual install
+folders, so an older default `java` is fine. jadx and Ghidra are used when installed;
 otherwise pinned, checksum-verified releases are downloaded once into
 `~/.cache/cloudplus-tools/` (jadx ~80 MB, Ghidra ~900 MB unpacked).
 
@@ -50,14 +52,51 @@ pattern.
 
 ## Packed apps
 
-Recent versions (CloudEdge 6.4.0+) are packed with ijiami: their Java code is
-encrypted inside the APK and only decrypted in memory at runtime. jadx then
-shows only the 5-class loader; the script warns and says so in `INDEX.md`.
-Their native libraries are protected too (6.4.0 strips them to 8 sections and
-2 exported symbols, against ~29 and hundreds in 6.3.7), so Ghidra has far less
-to work with. Decompile the last unpacked version instead (CloudEdge 6.3.7):
-the cloud and camera protocols are what the integration needs, and they move
-slowly.
+CloudEdge 6.4.0+ is packed with ijiami. The APK only contains a small loader
+(`s.h.e.l.l`, `assets/ijm_lib/`, `assets/ijiami.*`, `assets/IJMDal.Data`): the
+real DEX files are decrypted into `[anon:dalvik-DEX data]` mappings at runtime,
+and protected native libraries (`libmrav`, `libmrble`, `libmrplayer`,
+`libppsaudio`) have their code encrypted at rest and decrypted when loaded.
+
+Run `--unpack` while the app is running on a rooted device (redroid works):
+
+```bash
+./tools/app_capture.sh redroid-up
+./tools/app_capture.sh install ~/Downloads/cloudedge-6.4.0.apkm
+./tools/app_capture.sh screen          # log in, open the camera/live view if you need those classes
+./tools/app_decompile.sh --unpack --native='libmr*' com.cloudedge.smarteye
+```
+
+The unpacker ([`tools/app_unpack.py`](../tools/app_unpack.py)) reads
+`/proc/<pid>/maps` and `/proc/<pid>/mem` through the root adb shell (Frida
+injection is blocked by this packer, so it is not used). It dumps the
+decrypted DEX files, recomputes their stale checksums, reconstructs loaded
+native libraries from memory, restores the real `.dynsym` table (6.4.0 keeps it
+in the file but fakes its section header, which hides every symbol from
+Ghidra), rebuilds a temporary APK with the device's base resources, and hands
+that to the normal jadx/Ghidra pipeline. The dump details are in
+`logs/unpack.log` and `INDEX.md` marks the tree as unpacked.
+
+Limits to know when reading the output:
+
+- **Java methods are decrypted lazily, per class.** Loading a class decrypts
+  its methods in the DEX in place, so a snapshot contains real code for classes
+  loaded since the process started and stubs for classes not loaded yet. Use
+  the app (log in, open the screens/camera you care about) before running the
+  unpacker, without restarting it; rerun to replace the tree with a fuller one.
+  `ServerUrl` and the data beans are normally already complete at the login
+  screen.
+- **Some methods are VMP `native` methods.** `static { C.i(id); }` classes and
+  `public native` Java methods are executed by the native VM; their Dalvik code
+  is not in the DEX. They need native analysis or runtime tracing.
+- **Native libraries are only decrypted once loaded.** `libmrav`, `libmrble`,
+  `libmrplayer` and `libppsaudio` are loaded early; `--unpack` warns about any
+  protected split library that was not loaded. Open the matching app feature
+  and rerun to include it.
+
+The last unpacked version (CloudEdge 6.3.7) remains a useful baseline for the
+cloud and camera protocols, which move slowly; diff it against the 6.4.0 tree
+to see what changed.
 
 ## Settings
 
