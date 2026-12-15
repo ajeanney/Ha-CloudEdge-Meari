@@ -13,7 +13,7 @@ libraries that hold the P2P and video code.
 ## Usage
 
 ```bash
-./tools/app_decompile.sh ~/Downloads/cloudedge.apkm          # .apk, folder of split APKs, .apkm/.xapk/.apks
+./tools/app_decompile.sh tools/apks/cloudedge.apkm           # .apk, folder of split APKs, .apkm/.xapk/.apks
 ./tools/app_decompile.sh com.cloudedge.smarteye             # pull it from the redroid guest or adb's only device
 ./tools/app_decompile.sh --native com.cloudedge.smarteye    # also decompile all arm64 native libraries (slow)
 ./tools/app_decompile.sh --native='libmr*' cloudedge.apkm   # only the native libraries matching a pattern
@@ -62,7 +62,7 @@ Run `--unpack` while the app is running on a rooted device (redroid works):
 
 ```bash
 ./tools/app_capture.sh redroid-up
-./tools/app_capture.sh install ~/Downloads/cloudedge-6.4.0.apkm
+./tools/app_capture.sh install tools/apks/cloudedge-6.4.0.apkm
 ./tools/app_capture.sh screen          # log in, open the camera/live view if you need those classes
 ./tools/app_decompile.sh --unpack --native='libmr*' com.cloudedge.smarteye
 ```

@@ -21,5 +21,6 @@ logs/
 *.txt
 !requirements.txt
 !.pylintrc
+tools/apks/
 tools/captures/
 tools/decompiled/

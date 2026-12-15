@@ -115,12 +115,13 @@ If several devices are connected, set `ANDROID_SERIAL` to the one to use
 The simplest source is your own phone. Plug it in by USB, then:
 
 ```bash
-./tools/app_capture.sh pull-apk com.cloudedge.smarteye   # copies it to tools/captures/apks/
-./tools/app_capture.sh install tools/captures/apks/com.cloudedge.smarteye
+./tools/app_capture.sh pull-apk com.cloudedge.smarteye   # copies it to tools/apks/
+./tools/app_capture.sh install tools/apks/com.cloudedge.smarteye
 ```
 
 `install` also accepts a single `.apk`, or an `.xapk`/`.apks`/`.apkm` bundle
-downloaded from an APK mirror.
+downloaded from an APK mirror. Keep downloads in `tools/apks/` too (gitignored),
+named with the version, e.g. `tools/apks/cloudedge-6.4.0.apkm`.
 
 On x86 emulators, recent app versions close as soon as they start; see
 [App closes at once](#troubleshooting).
@@ -165,7 +166,8 @@ used redroid and want to delete it.
 
 ### Settings
 
-Environment variables: `ANDROID_SERIAL` (device to use), `CAPTURE_DIR`
+Environment variables: `ANDROID_SERIAL` (device to use), `APK_DIR` (default
+`tools/apks/`, gitignored), `CAPTURE_DIR`
 (default `tools/captures/`, gitignored), `MITM_PORT` (default `18080`),
 `MITM_PASSTHROUGH` (regex of hosts tunnelled without decoding, default
 `cloudedge360\.com|mearicloud\.com`; older apps without pinning decode more

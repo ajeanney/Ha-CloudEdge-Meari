@@ -13,6 +13,7 @@ HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib/android.sh"
 
 : "${CAPTURE_DIR:=$REPO/tools/captures}"
+: "${APK_DIR:=$REPO/tools/apks}"
 : "${MITM_PORT:=18080}"
 # Hosts the apps pin to their own certificate (CloudEdge 6.4+, some calls on
 # mearicloud too): tunnelled, not decoded, so the app behaves as usual; their
@@ -217,8 +218,8 @@ cmd_pull_apk() {
     need adb
     ANDROID_SERIAL=$(adb -d get-serialno 2>/dev/null | tr -d '\r') || die "no USB-connected phone"
     export ANDROID_SERIAL
-    pull_package "$pkg" "$CAPTURE_DIR/apks/$pkg"
-    note "saved to $CAPTURE_DIR/apks/$pkg; next: $0 install $CAPTURE_DIR/apks/$pkg"
+    pull_package "$pkg" "$APK_DIR/$pkg"
+    note "saved to $APK_DIR/$pkg; next: $0 install $APK_DIR/$pkg"
 }
 
 cmd_install() {
