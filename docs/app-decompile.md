@@ -109,9 +109,44 @@ releases).
 
 ## For agents
 
-Read `INDEX.md` first, then grep `jadx/sources/` rather than opening files at
-random: `ServerUrl.java` for endpoints, `com/meari/sdk/` for the SDK (request
-signing, device beans, P2P setup), `com/ppstrong/` for the app UI. Native
-function names are mostly Ghidra's (`FUN_<address>`); search `all_functions.c`
-for string constants and exported JNI names (`Java_...`). Cite file paths when
-you report findings; the decompiled tree is local and never committed.
+You can run this tool yourself ([AGENTS.md](../AGENTS.md) permissions); only a
+login or opening app screens needs the user.
+
+1. **Reuse what exists.** `ls tools/decompiled/` lists the decompiled versions;
+   read their `INDEX.md`. Decompile only a version that is missing.
+2. **Get the app** from the device, by package name: the redroid guest
+   (`./tools/app_capture.sh redroid-up`) or a connected phone. Use an APK or
+   bundle the user gives you; do not download one without asking.
+3. **Packed apps** (the tool warns, `INDEX.md` says "Packed"): run
+   `--unpack <package>` with the app installed on redroid; it launches the app
+   if needed. The login screen is enough for `ServerUrl` and the data beans. For
+   code behind login or the live view, ask the user to run
+   `./tools/app_capture.sh screen`, log in and open the screen you need, then
+   rerun `--unpack` without restarting the app.
+4. **Native code is slow**: decompile only the library you need
+   (`--native='libmrplayer*'`), not every library with `--native`.
+
+Where to look:
+
+| Question | Where |
+|---|---|
+| Cloud API endpoints | `jadx/sources/com/meari/sdk/common/ServerUrl.java` (every version) |
+| Request signing | `grep -rl signatureNonce jadx/sources` (6.1.4: `com/meari/sdk/http/RequestParams.java`) |
+| Camera calls from Java (live, PTZ, talk...) | `com/ppstrong/ppsplayer/CameraPlayer.java` and `meariIot.java`: `native` methods |
+| P2P stack: PPCS, MsgSvr, TURN, KCP | `libmrplayer.so` (6.3.7+); `libppsdk.so` and `libPPCS_API.so` (6.1.4) |
+| Crypto (OpenSSL) and audio/video | `libmrav.so`, `libppsaudio.so` |
+
+Tips:
+
+- **Search string constants, not class names.** CloudEdge 6.3.7+ is
+  obfuscated (`p446o0OoOOO0/...`), and names change between versions; URLs, JSON
+  keys and log messages do not. 6.1.4 is the least obfuscated: understand there,
+  confirm in the newest version.
+- **Native functions** are mostly Ghidra's `FUN_<address>`, and the
+  `CameraPlayer` methods are not exported as `Java_...` symbols. Find the
+  library holding a string with
+  `grep -la msgsvr jadx/resources/lib/arm64-v8a/*.so`, then search its
+  `native/<lib>/all_functions.c` for log messages (`"device is in sleep mode"`)
+  and follow `functions.tsv` to the function file.
+- **Cite the version and file** (`com.cloudedge.smarteye-6.4.0/jadx/sources/...`)
+  when you report a finding; the tree is local and never committed.

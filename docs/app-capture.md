@@ -192,7 +192,74 @@ changing any of these).
   (a rooted phone), or [option A](#a-phone-app-no-computer). Older app
   versions are no way out: the cloud refuses them after login.
 
-## For maintainers
+## For agents: making a recording
+
+An agent runs the tooling; the user drives the app, because navigating an app
+through `adb` is unreliable. Recording is a network capture, so **ask the user
+first** ([AGENTS.md](../AGENTS.md) permissions).
+
+1. **Check what exists.** `ls tools/captures/`: a recording may already answer
+   the question (`info.env` gives the app and version; folder labels say the
+   camera and network).
+2. **Prepare the device yourself.** `./tools/app_capture.sh redroid-up` (Linux),
+   then `adb -s 127.0.0.1:5555 shell pm list packages | grep -E 'cloudedge|cloudhome|arenti|anran'`
+   to see which app is installed. Install only an APK the user gives you; do
+   not download one without asking.
+3. **Give the user exact steps**, and run `start`/`stop` yourself when they say
+   they are ready. Adapt this template (app name, camera, the action to test):
+
+   > 1. In Home Assistant, disable the camera (Settings → Devices → the camera → Disable).
+   > 2. In a terminal, run `./tools/app_capture.sh screen`: a window shows the Android device.
+   >    Open **CloudEdge**, log in if asked, and tell me when you see your camera list.
+   > 3. *(I start the recording; the app restarts.)* Wait for the camera list again.
+   > 4. Tap **Garden**. When the video plays, leave it for 30 seconds, then tap **HD**
+   >    and wait 15 more seconds. Tell me when done.
+   > 5. *(I stop the recording.)* Re-enable the camera in Home Assistant.
+
+   Use `start <package> <camera>-<LAN|WAN>-<what>` so the folder name says what
+   was recorded. To check the screen at any point, run
+   `adb -s 127.0.0.1:5555 exec-out screencap -p > shot.png` and read the image.
+   Never type the user's password into the device.
+
+## Reading a recording
+
+Each recording is a folder in `tools/captures/` (or extract a received
+`.tar.gz` with `tar -xzf <file> -C tools/captures`). Everything below runs in a
+terminal with `tshark`/`capinfos` (Wireshark) and `mitmdump` (mitmproxy):
+
+```bash
+cd tools/captures/<recording>
+cat info.env                                   # app, version, Android
+capinfos -cdu full.pcap                        # packets, size, duration
+tshark -r full.pcap -q -z conv,udp             # UDP peers: camera, relay, discovery
+tshark -r full.pcap -q -z conv,tcp             # TCP peers: signaling, MQTT, proxy
+tshark -r full.pcap -Y tls.handshake.extensions_server_name -T fields \
+    -e ip.dst -e tcp.dstport -e tls.handshake.extensions_server_name | sort | uniq -c   # host names
+mitmdump -nr flows.mitm --flow-detail 3        # decoded HTTPS requests and bodies
+tshark -r full.pcap -Y 'udp.port==9100' -T fields \
+    -e frame.time_relative -e ip.src -e udp.payload   # raw relay bytes, in order
+```
+
+How to recognise the peers in the conversation lists:
+
+| Peer | What it is |
+|---|---|
+| `172.17.0.x` (redroid) or the phone's IP | the device itself |
+| `127.0.0.1:18080` | the app's HTTPS through mitmproxy; decoded in `flows.mitm`, except pinned hosts (only their name, via the host-name command) |
+| UDP port `9253` | root discovery: returns the MsgSvr endpoints |
+| TCP to the endpoint discovery returned | MsgSvr signaling: SDP, coturn credentials, wake |
+| UDP port `9100` | TURN relay: media when the device is not on the camera's LAN |
+| UDP to the camera's LAN or public address | direct P2P media; the largest UDP conversation is the video |
+| UDP port `32100` | PPCS roots (legacy cameras) |
+| TCP to `mqtt-*` (host-name command) | MQTT over TLS: motion events |
+| `8.8.8.8:443` | Android's encrypted DNS: there is no plain DNS, so use the host-name command |
+
+The layers inside those packets are described in [protocol.md](protocol.md).
+Recordings hold the account token, camera keys and the user's IP addresses:
+quote only the bytes you need, and never paste tokens, keys or
+`sslkeylog.txt` content into issues, commits or docs.
+
+### Legacy PPCS cameras
 
 The camera transport in `full.pcap` is the same one this integration
 implements. For legacy PPCS cameras, the packets are encrypted with the key
@@ -201,7 +268,7 @@ pin their API host (CloudEdge 6.4+) keep the device list out of `flows.mitm`;
 fetch it with the user's account instead. `decrypt_ppcs_packet` in
 [`p2p_streamer/ppcs.py`](../custom_components/cloudplus/p2p_streamer/ppcs.py)
 decodes them. Compare the app's first channel-0 `0xD0` payload with
-`build_vvp_packet` output. See [protocol.md](protocol.md).
+`build_vvp_packet` output.
 
 ### Reading the relay leg
 
