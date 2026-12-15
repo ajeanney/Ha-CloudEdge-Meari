@@ -58,12 +58,13 @@ install_mitm_ca() {
 }
 
 cmd_start() {
-    local pkg=${1:-} sess
+    local pkg=${1:-} label=${2:-} sess
     [ ! -e "$CURRENT" ] || die "a capture is already running ($(cat "$CURRENT")); run '$0 stop'"
     pick_device
     find_root
     as_root "command -v tcpdump" >/dev/null || die "no tcpdump on $ANDROID_SERIAL"
-    sess=$CAPTURE_DIR/$(date -u +%Y%m%d-%H%M%SZ)
+    # The optional label (camera, LAN/WAN, quality...) is kept in the folder name.
+    sess=$CAPTURE_DIR/$(date -u +%Y%m%d-%H%M%SZ)${label:+_$(printf '%s' "$label" | tr -c 'A-Za-z0-9._+-' '-')}
     mkdir -p "$sess"
     printf 'SERIAL=%q\nROOT=%q\nPKG=%q\n' "$ANDROID_SERIAL" "$ROOT" "$pkg" >"$sess/session.env"
     printf '%s\n' "$sess" >"$CURRENT"
@@ -259,7 +260,7 @@ Usage: $0 <command>
   pull-apk <package>      copy an installed app off a USB-connected phone
   install <apk|dir|apkm>  install an app on the capture device
   screen                  show and control the capture device (scrcpy)
-  start [package]         start recording (restarts <package> if given)
+  start [package [label]] start recording (restarts <package>; label names the folder)
   stop                    stop recording and write a shareable .tar.gz
 
 Packages: com.cloudedge.smarteye (CloudEdge), com.langshixing.cloudhome

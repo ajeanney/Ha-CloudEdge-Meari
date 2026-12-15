@@ -143,13 +143,13 @@ For other apps, the package is the `id=` part of the app's Google Play URL.
 Log in to the app in that window. Then:
 
 ```bash
-./tools/app_capture.sh start com.cloudedge.smarteye   # restarts the app
+./tools/app_capture.sh start com.cloudedge.smarteye LAN-HD   # restarts the app; the label is optional
 # In the app: open the camera's live view and keep it playing for ~30 s.
 # If the maintainer asked, also try the action that fails (wake, SD/HD, ...).
 ./tools/app_capture.sh stop
 ```
 
-`stop` writes `tools/captures/<UTC time>.tar.gz`. **Send that file privately.**
+`stop` writes `tools/captures/<UTC time>[_label].tar.gz`. **Send that file privately.**
 When you are done, run `./tools/app_capture.sh redroid-down --purge` if you
 used redroid and want to delete it.
 
@@ -202,3 +202,4 @@ fetch it with the user's account instead. `decrypt_ppcs_packet` in
 [`p2p_streamer/ppcs.py`](../custom_components/cloudplus/p2p_streamer/ppcs.py)
 decodes them. Compare the app's first channel-0 `0xD0` payload with
 `build_vvp_packet` output. See [protocol.md](protocol.md).
+
