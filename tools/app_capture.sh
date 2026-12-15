@@ -9,6 +9,10 @@ set -euo pipefail
 REPO=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 : "${CAPTURE_DIR:=$REPO/tools/captures}"
 : "${MITM_PORT:=18080}"
+# Hosts the apps pin to their own certificate (CloudEdge 6.4+, some calls on
+# mearicloud too): tunnelled, not decoded, so the app behaves as usual; their
+# traffic stays encrypted in full.pcap.
+: "${MITM_PASSTHROUGH:=cloudedge360\.com|mearicloud\.com}"
 # Android 14; the digest Redroid-Lab validated with ARM-only vendor apps.
 : "${REDROID_IMAGE:=redroid/redroid@sha256:11d58a64bfbde2253d1cce81bff409ff58174980222d1bada232d9ef59181191}"
 : "${REDROID_NAME:=cloudplus-redroid}"
@@ -106,7 +110,8 @@ cmd_start() {
     if command -v mitmdump >/dev/null; then
         note "decoding HTTPS through mitmproxy on 127.0.0.1:$MITM_PORT"
         SSLKEYLOGFILE=$sess/sslkeylog.txt nohup mitmdump --listen-host 127.0.0.1 \
-            --listen-port "$MITM_PORT" -w "$sess/flows.mitm" >"$sess/mitm.log" 2>&1 &
+            --listen-port "$MITM_PORT" --ignore-hosts "$MITM_PASSTHROUGH" \
+            -w "$sess/flows.mitm" >"$sess/mitm.log" 2>&1 &
         echo $! >"$sess/mitm.pid"
         sleep 2
         kill -0 "$(cat "$sess/mitm.pid")" 2>/dev/null ||
@@ -123,6 +128,8 @@ cmd_start() {
         note "restarting $pkg"
         adb shell am force-stop "$pkg"
         launch_app "$pkg"
+    else
+        warn "no package given: the app keeps running, so its startup calls (device list...) are not recorded"
     fi
     trap - EXIT
     note "capturing: open the camera's live view in the app for ~30 s, then run '$0 stop'"

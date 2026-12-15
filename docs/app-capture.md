@@ -12,7 +12,10 @@ sends to that camera. This guide shows how to record it in 10–20 minutes.
 
 The recording holds every packet the app sends and receives while it runs:
 the camera's video connection (UDP), and, when it can be decoded, the app's
-HTTPS calls to the Meari cloud.
+HTTPS calls to the Meari cloud. CloudEdge 6.4+ pins its API hosts
+(`*.cloudedge360.com`, and some calls to `*.mearicloud.com`) to its own
+certificate, so by default those calls pass through untouched and stay
+encrypted; the rest (such as image storage) is decoded.
 
 It also contains your **account session token**, your cameras' identifiers
 and keys, and your public IP address. So:
@@ -155,7 +158,7 @@ used redroid and want to delete it.
 | File | Contents |
 |---|---|
 | `full.pcap` | Every packet on the device: camera UDP (PPCS, KCP, TURN), MQTT, DNS, HTTPS |
-| `flows.mitm` | Decoded HTTPS calls; open with `mitmweb --rfile flows.mitm` |
+| `flows.mitm` | Decoded HTTPS calls (not the pinned hosts); open with `mitmweb --rfile flows.mitm` |
 | `sslkeylog.txt` | TLS keys for the proxied HTTPS |
 | `info.env` | App version and Android version |
 | `mitm.log` | mitmproxy log |
@@ -164,6 +167,9 @@ used redroid and want to delete it.
 
 Environment variables: `ANDROID_SERIAL` (device to use), `CAPTURE_DIR`
 (default `tools/captures/`, gitignored), `MITM_PORT` (default `18080`),
+`MITM_PASSTHROUGH` (regex of hosts tunnelled without decoding, default
+`cloudedge360\.com|mearicloud\.com`; older apps without pinning decode more
+with it narrowed),
 `REDROID_IMAGE`, `REDROID_NAME`, `REDROID_ADB` (default `127.0.0.1:5555`),
 `HOUDINI_URL`/`HOUDINI_SHA256`, `HOUDINI_HACK_URL`/`HOUDINI_HACK_SHA256` and
 `HOUDINI_IMAGE` (the local image built from them; `docker rmi` it after
@@ -190,8 +196,9 @@ changing any of these).
 
 The camera transport in `full.pcap` is the same one this integration
 implements. For legacy PPCS cameras, the packets are encrypted with the key
-after `:` in the device's `p2pInit` string. That string is in the device list
-response in `flows.mitm`, and `decrypt_ppcs_packet` in
+after `:` in the device's `p2pInit` string, from the device list. Apps that
+pin their API host (CloudEdge 6.4+) keep the device list out of `flows.mitm`;
+fetch it with the user's account instead. `decrypt_ppcs_packet` in
 [`p2p_streamer/ppcs.py`](../custom_components/cloudplus/p2p_streamer/ppcs.py)
 decodes them. Compare the app's first channel-0 `0xD0` payload with
 `build_vvp_packet` output. See [protocol.md](protocol.md).
