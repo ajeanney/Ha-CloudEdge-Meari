@@ -66,7 +66,7 @@ computer, decodes the app's HTTPS through `adb reverse`.
 
 Install on the computer: `adb` (Android platform-tools), `bash`, and
 optionally `mitmproxy` + `openssl` (HTTPS decoding), `scrcpy` (to see and
-control the device), and `unzip` (`.xapk` bundles). Run `mitmdump` once so it
+control the device), and `unzip` (`.xapk`/`.apkm` bundles). Run `mitmdump` once so it
 creates its certificate in `~/.mitmproxy/`.
 
 ### 1. Get a rooted Android
@@ -108,7 +108,7 @@ The simplest source is your own phone. Plug it in by USB, then:
 ./tools/app_capture.sh install app_captures/apks/com.cloudedge.smarteye
 ```
 
-`install` also accepts a single `.apk`, or an `.xapk`/`.apks` bundle
+`install` also accepts a single `.apk`, or an `.xapk`/`.apks`/`.apkm` bundle
 downloaded from an APK mirror.
 
 On redroid and x86 emulators, recent app versions close as soon as they

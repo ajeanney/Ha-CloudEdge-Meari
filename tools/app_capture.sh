@@ -216,7 +216,7 @@ cmd_pull_apk() {
 
 cmd_install() {
     local tmp arg apks=()
-    [ $# -gt 0 ] || die "usage: $0 install <app.apk | folder of split APKs | bundle.xapk/.apks>..."
+    [ $# -gt 0 ] || die "usage: $0 install <app.apk | folder of split APKs | bundle.xapk/.apks/.apkm>..."
     pick_device
     tmp=$(mktemp -d)
     # shellcheck disable=SC2064  # expand now: $tmp is local and gone when EXIT fires
@@ -224,7 +224,7 @@ cmd_install() {
     for arg; do
         case $arg in
             *.apk) apks+=("$arg") ;;
-            *.xapk | *.apks | *.zip)
+            *.xapk | *.apks | *.apkm | *.zip)
                 need unzip
                 unzip -q -o "$arg" '*.apk' -d "$tmp/${#apks[@]}"
                 apks+=("$tmp/${#apks[@]}"/*.apk) ;;
@@ -266,7 +266,7 @@ Usage: $0 <command>
   redroid-up              Linux only: start a rooted Android 14 in Docker
   redroid-down [--purge]  stop it (--purge also deletes its apps and logins)
   pull-apk <package>      copy an installed app off a USB-connected phone
-  install <apk|dir|xapk>  install an app on the capture device
+  install <apk|dir|apkm>  install an app on the capture device
   screen                  show and control the capture device (scrcpy)
   start [package]         start recording (restarts <package> if given)
   stop                    stop recording and write a shareable .tar.gz
