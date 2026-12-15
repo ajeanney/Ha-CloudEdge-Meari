@@ -388,6 +388,7 @@ Each layer is documented in detail under [docs/](docs/).
 | [docs/motion-events.md](docs/motion-events.md) | Contributors | Meari MQTT topics, payload shapes, fallback notification API. |
 | [docs/diagnosis.md](docs/diagnosis.md) | Contributors | `debug.py` usage, log signals, how to triage stalls. |
 | [docs/app-capture.md](docs/app-capture.md) | Users | Record the official app's traffic for a bug report. |
+| [docs/app-decompile.md](docs/app-decompile.md) | Contributors | Decompile the official apps to read how they work. |
 
 ---
 

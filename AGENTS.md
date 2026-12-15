@@ -26,6 +26,8 @@ regression tests live in `tests/`. Validate with [debug.py](debug.py).
 | [custom_components/cloudplus/p2p_streamer/](custom_components/cloudplus/p2p_streamer/) | Protocol stack: discovery → signaling → ICE/TURN → KCP → VVP. |
 | [debug_tools/](debug_tools/) + [debug.py](debug.py) | CLI harness — same code path as HA, drives ffplay. |
 | [tools/app_capture.sh](tools/app_capture.sh) | User-facing recorder of the official app's traffic (any rooted adb device, or redroid). |
+| [tools/app_decompile.sh](tools/app_decompile.sh) | Decompiles an official app (jadx; `--native` adds Ghidra) into `tools/decompiled/`. |
+| [tools/lib/](tools/lib/) | Shell helpers shared by `tools/*.sh` (messages, downloads, Java lookup, APK bundles, adb). Add shared code here, not to one tool. |
 | [docs/](docs/) | Architecture, protocol, streaming, motion, diagnosis. |
 
 Module-by-module map: [docs/architecture.md](docs/architecture.md).
@@ -139,4 +141,5 @@ traffic beyond a normal stream.
 | Motion / MQTT? | [docs/motion-events.md](docs/motion-events.md) |
 | Triaging a stream that "barely works"? | [docs/diagnosis.md](docs/diagnosis.md) |
 | Camera works in the app but not here? Ask the user for a recording | [docs/app-capture.md](docs/app-capture.md) |
+| How does the official app do X? Decompile it | [docs/app-decompile.md](docs/app-decompile.md) |
 | Does Frigate stay online across sleep / wake? | [docs/e2e.md](docs/e2e.md) |
