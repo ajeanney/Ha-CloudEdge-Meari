@@ -229,6 +229,35 @@ cmd_install() {
     note "installing ${#APKS[@]} APK file(s) on $ANDROID_SERIAL"
     adb install-multiple -r -g "${APKS[@]}"
     warn_if_translated
+    extract_arm_libs
+}
+
+# Apps that keep their native libraries inside the APK (extractNativeLibs=false,
+# e.g. DEKCO) crash on x86 Android with an ARM translator: React Native's SoLoader
+# only looks for them at the APK's lib/x86_64 path. Copying the arm64 libraries
+# into the app's own lib folder, where SoLoader looks first, fixes that.
+extract_arm_libs() {
+    case $(adb shell getprop ro.product.cpu.abi | tr -d '\r'):$(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r') in
+        x86*:lib*) ;;
+        *) return 0 ;;
+    esac
+    find_root
+    local fixed
+    # The app just installed is the newest folder; leave the other apps alone.
+    # shellcheck disable=SC2016  # expanded by the device's shell
+    fixed=$(as_root "sh -s" <<'EOF'
+d=$(ls -dt /data/app/*/*/ | head -1)
+ls "${d}lib/arm64/"*.so >/dev/null 2>&1 && exit 0
+for apk in "$d"*.apk; do
+    unzip -l "$apk" | grep -q 'lib/arm64-v8a/.*\.so$' || continue
+    mkdir -p "${d}lib/arm64" && unzip -o -q -j "$apk" 'lib/arm64-v8a/*.so' -d "${d}lib/arm64"
+done
+ls "${d}lib/arm64/"*.so >/dev/null 2>&1 || exit 0
+chown -R system:system "${d}lib" && chmod 755 "${d}lib" "${d}lib/arm64" && chmod 644 "${d}lib/arm64/"*.so
+basename "$d" | cut -d- -f1
+EOF
+    )
+    [ -z "$fixed" ] || note "extracted arm64 native libraries for: $(echo "$fixed" | tr -d '\r' | tr '\n' ' ')"
 }
 
 # Recent Meari apps (CloudEdge 6.3.7+, seen 2026-12) crash under Google's ARM

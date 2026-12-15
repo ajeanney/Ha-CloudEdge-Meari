@@ -124,7 +124,11 @@ downloaded from an APK mirror. Keep downloads in `tools/apks/` too (gitignored),
 named with the version, e.g. `tools/apks/cloudedge-6.4.0.apkm`.
 
 On x86 emulators, recent app versions close as soon as they start; see
-[App closes at once](#troubleshooting).
+[App closes at once](#troubleshooting). On x86 devices with an ARM translator
+(such as redroid), `install` also copies the app's arm64 native libraries into
+its lib folder when the APK keeps them packed inside: React Native apps such as
+DEKCO otherwise crash at start (`couldn't find DSO to load`). Reinstalling the
+app with `install` redoes this.
 
 | App | Package |
 |---|---|
