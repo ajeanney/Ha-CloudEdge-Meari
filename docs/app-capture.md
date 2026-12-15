@@ -203,3 +203,23 @@ fetch it with the user's account instead. `decrypt_ppcs_packet` in
 decodes them. Compare the app's first channel-0 `0xD0` payload with
 `build_vvp_packet` output. See [protocol.md](protocol.md).
 
+### Reading the relay leg
+
+The media plane is UDP to the TURN relay on `:9100`. When diffing it against
+this integration:
+
+- **TURN ChannelData hides under `data.data`.** Wireshark's STUN/TURN
+  dissector recognises ChannelData on `:9100` and strips the 4-byte header
+  (`<channel:2><length:2>`), so `-e data.data` returns only the inner KCP, which
+  starts with `0c000000` (conv `0x0000000c`) and *looks* like raw unframed KCP.
+  It is not. Use `-e udp.payload` (or `-V` → "TURN ChannelData Message /
+  Channel Number") for the true wire bytes. Example app media packet:
+  `udp.payload = 6c02 002d 0c00…` → channel `0x6C02`, length 45 = 44-byte KCP
+  **plus 1 trailing NUL**, the Meari quirk `TurnClient.send_to_peer`
+  reproduces. The app and the integration both use ChannelData here.
+- **Record the integration's side** with `python debug.py stream … --capture`
+  (a host-side `.pcap`), then diff it against the app's `full.pcap`. The app's
+  recording is taken inside the Android device, the integration's on the host.
+- **When a wire reading contradicts a known-good baseline, re-check the
+  dissector before changing code**, and always baseline the *unmodified*
+  integration against the live camera first.
