@@ -345,11 +345,7 @@ class CloudEdgeMeariCoordinator(CoordinatorStateMixin):
                 last_status_poll = now
             self._consume_wake_event()
             self._track_motion(now)
-            should_stream = (
-                self._stream_server.client_count > 0
-                or time.monotonic() < self._live_deadline
-            )
-            if not should_stream:
+            if not self._ipc_stream_wanted(time.monotonic()):
                 self._stop_streamer(join_timeout=2)
                 self._muxer.stop()
                 time.sleep(1)
@@ -369,6 +365,15 @@ class CloudEdgeMeariCoordinator(CoordinatorStateMixin):
             worker.join(timeout=1)
             if not worker.is_alive() and self._stream_thread is worker:
                 self._stream_thread = None
+
+    def _ipc_stream_wanted(self, now: float) -> bool:
+        """A mains camera streams for a viewer, a wake, or a card asking for stills."""
+        return (
+            self._stream_server.client_count > 0
+            or now < self._live_deadline
+            # Without this the still is never taken, or stays at the last viewer's frame.
+            or now < self._snapshot_requested_until
+        )
 
     def _run_initial_frame_grab(self) -> bool:
         self._set_camera_awake(True)

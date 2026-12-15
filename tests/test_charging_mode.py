@@ -117,6 +117,17 @@ class ChargingModeCoordinatorTests(unittest.TestCase):
         self.assertFalse(coord._motion_detected)
         self.assertEqual(coord._live_deadline, 0.0)  # motion does not start a live session
 
+    def test_a_still_request_streams_a_mains_camera(self):
+        coord = make_coordinator()
+        coord._is_snap = False
+        coord._stream_server = SimpleNamespace(client_count=0)
+        coord._live_deadline = coord._snapshot_requested_until = 0.0
+        coord._latest_image = None
+        self.assertFalse(coord._ipc_stream_wanted(time.monotonic()))
+        coord.get_latest_image()  # a dashboard card refreshing its still
+        self.assertTrue(coord._ipc_stream_wanted(time.monotonic()))
+        self.assertFalse(coord._ipc_stream_wanted(time.monotonic() + 31))  # the card was closed
+
     def test_motion_wakes_again_once_charging_mode_is_off(self):
         coord = make_coordinator(options={CONST.CONF_CHARGING_MODE: False})
         coord._note_motion("pir")

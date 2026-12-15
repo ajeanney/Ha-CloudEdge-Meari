@@ -51,6 +51,10 @@ each app's own identity during login.s
   consumer (Frigate, go2rtc, mobile companion, …) **never sees the source
   disappear**, and the moment the camera wakes up the stream switches to
   live without a reconnect or a "stream lost" event.
+- **Mains-powered cameras ("ipc")** stream live whenever something watches
+  them: a live view, Frigate / go2rtc, or a dashboard card showing the
+  camera's still image, which then refreshes every few seconds. The
+  stream stops once nothing watches (30 s after a card's last refresh).
 - **Motion / AI alerts via MQTT** — battery cameras push PIR, person, pet,
   package and visitor events in real time through the Meari IoT broker.
 - **Battery-camera wake control** — manual wake button, auto-wake on motion

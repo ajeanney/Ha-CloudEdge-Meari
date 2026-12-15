@@ -54,6 +54,11 @@ l'identité propre à chaque application lors de la connexion.
   flux en direct. Le consommateur (Frigate, go2rtc, l'application mobile, …)
   **ne voit jamais la source disparaître**, et dès que la caméra se réveille le
   flux passe en direct sans reconnexion ni événement "flux perdu".
+- **Caméras sur secteur ("ipc")** — elles diffusent en direct dès que
+  quelque chose les regarde : une vue en direct, Frigate / go2rtc, ou une
+  carte de tableau de bord affichant l'image fixe de la caméra, qui se
+  rafraîchit alors toutes les quelques secondes. Le flux s'arrête quand plus
+  rien ne regarde (30 s après le dernier rafraîchissement d'une carte).
 - **Alertes mouvement / IA via MQTT** — les caméras sur batterie poussent les
   événements PIR, personne, animal, colis et visiteur en temps réel via le
   broker IoT de Meari.
