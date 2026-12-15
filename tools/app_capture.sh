@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
+# shellcheck source-path=SCRIPTDIR
 # Record what an official Meari-family app (CloudEdge, CloudHome, Arenti, ...)
 # sends and receives while you watch a camera, so it can be compared with this
 # integration. Works with any rooted Android reachable over adb: the redroid
 # container started by `redroid-up` (Linux), an Android Studio emulator, or a
 # rooted phone. Guide: docs/app-capture.md
 set -euo pipefail
+HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib/common.sh
+. "$HERE/lib/common.sh"
+# shellcheck source=lib/android.sh
+. "$HERE/lib/android.sh"
 
-REPO=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 : "${CAPTURE_DIR:=$REPO/tools/captures}"
 : "${MITM_PORT:=18080}"
 # Hosts the apps pin to their own certificate (CloudEdge 6.4+, some calls on
@@ -15,8 +20,6 @@ REPO=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 : "${MITM_PASSTHROUGH:=cloudedge360\.com|mearicloud\.com}"
 # Android 14; the digest Redroid-Lab validated with ARM-only vendor apps.
 : "${REDROID_IMAGE:=redroid/redroid@sha256:11d58a64bfbde2253d1cce81bff409ff58174980222d1bada232d9ef59181191}"
-: "${REDROID_NAME:=cloudplus-redroid}"
-: "${REDROID_ADB:=127.0.0.1:5555}"
 # Intel's ARM translator (libhoudini, proprietary, from a third-party mirror, as
 # redroid-script uses) plus the linker-config patch it needs on Android 14.
 : "${HOUDINI_URL:=https://github.com/rote66/vendor_intel_proprietary_houdini/archive/0c149b1e14d7bfd4b2af261afc6f2e80517dbd98.zip}"
@@ -26,39 +29,6 @@ REPO=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 : "${HOUDINI_IMAGE:=cloudplus-redroid-houdini:14}"
 DEV_DIR=/data/local/tmp/cloudplus-capture
 CURRENT=$CAPTURE_DIR/.current
-
-die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
-note() { printf '\033[36m==>\033[0m %s\n' "$*"; }
-warn() { printf '\033[33mwarning:\033[0m %s\n' "$*" >&2; }
-need() { for tool; do command -v "$tool" >/dev/null || die "missing tool: $tool"; done; }
-
-redroid_running() {
-    command -v docker >/dev/null &&
-        [ "$(docker inspect -f '{{.State.Running}}' "$REDROID_NAME" 2>/dev/null)" = true ]
-}
-
-# Use ANDROID_SERIAL if set, else the redroid guest when it runs, else adb's only device.
-pick_device() {
-    need adb
-    if [ -z "${ANDROID_SERIAL:-}" ] && redroid_running; then
-        export ANDROID_SERIAL=$REDROID_ADB
-        adb connect "$ANDROID_SERIAL" >/dev/null 2>&1 || true
-    fi
-    adb get-state >/dev/null 2>&1 ||
-        die "no single Android device: run '$0 redroid-up', start an emulator or plug in a phone (set ANDROID_SERIAL if several are connected)"
-    ANDROID_SERIAL=$(adb get-serialno | tr -d '\r')
-    export ANDROID_SERIAL
-}
-
-# ROOT is a prefix that runs one quoted command line as root: root adbd
-# (redroid, emulators), AOSP `su`, or Magisk `su -c`.
-find_root() {
-    for ROOT in "sh -c" "su 0 sh -c" "su -c"; do
-        [ "$(adb shell "$ROOT 'id -u'" 2>/dev/null | tr -d '\r')" = 0 ] && return 0
-    done
-    die "no root shell on $ANDROID_SERIAL; use redroid, an emulator image without Google Play, a rooted phone, or the no-root option in docs/app-capture.md"
-}
-as_root() { adb shell "$ROOT \"$1\""; }
 
 launch_app() {
     local activity
@@ -170,20 +140,15 @@ cmd_stop() {
     note "share $sess.tar.gz PRIVATELY (it contains your account token, see docs/app-capture.md)"
 }
 
-fetch_verified() {  # url sha256 dest
-    curl -fsSL -o "$3" "$1"
-    [ "$(sha256sum "$3" | cut -d' ' -f1)" = "$2" ] || die "checksum mismatch for $1; try again"
-}
-
 # shortcut: the local tag does not track REDROID_IMAGE/HOUDINI_*; after changing
 # them, run `docker rmi $HOUDINI_IMAGE` to rebuild.
 build_houdini_image() {
     local ctx
     docker image inspect "$HOUDINI_IMAGE" >/dev/null 2>&1 && return 0
-    need curl unzip
-    ctx=$(mktemp -d)
-    # shellcheck disable=SC2064  # expand now: $ctx is local and gone when EXIT fires
-    trap "rm -rf '$ctx'" EXIT
+    need unzip
+    scratch_dir
+    ctx=$SCRATCH/houdini
+    mkdir "$ctx"
     note "adding Intel's ARM translator (libhoudini) to Android (one-time, ~75 MB download)"
     fetch_verified "$HOUDINI_URL" "$HOUDINI_SHA256" "$ctx/houdini.zip"
     fetch_verified "$HOUDINI_HACK_URL" "$HOUDINI_HACK_SHA256" "$ctx/hack.zip"
@@ -247,36 +212,20 @@ cmd_redroid_down() {
 }
 
 cmd_pull_apk() {
-    local pkg=${1:?usage: $0 pull-apk <package>} out paths path
+    local pkg=${1:?usage: $0 pull-apk <package>}
     need adb
-    paths=$(adb -d shell pm path "$pkg" | tr -d '\r' | sed -n 's/^package://p')
-    [ -n "$paths" ] || die "$pkg is not installed on the USB-connected phone"
-    out=$CAPTURE_DIR/apks/$pkg
-    mkdir -p "$out"
-    for path in $paths; do adb -d pull "$path" "$out/" >/dev/null; done
-    note "saved to $out; next: $0 install $out"
+    ANDROID_SERIAL=$(adb -d get-serialno 2>/dev/null | tr -d '\r') || die "no USB-connected phone"
+    export ANDROID_SERIAL
+    pull_package "$pkg" "$CAPTURE_DIR/apks/$pkg"
+    note "saved to $CAPTURE_DIR/apks/$pkg; next: $0 install $CAPTURE_DIR/apks/$pkg"
 }
 
 cmd_install() {
-    local tmp arg apks=()
     [ $# -gt 0 ] || die "usage: $0 install <app.apk | folder of split APKs | bundle.xapk/.apks/.apkm>..."
     pick_device
-    tmp=$(mktemp -d)
-    # shellcheck disable=SC2064  # expand now: $tmp is local and gone when EXIT fires
-    trap "rm -rf '$tmp'" EXIT
-    for arg; do
-        case $arg in
-            *.apk) apks+=("$arg") ;;
-            *.xapk | *.apks | *.apkm | *.zip)
-                need unzip
-                unzip -q -o "$arg" '*.apk' -d "$tmp/${#apks[@]}"
-                apks+=("$tmp/${#apks[@]}"/*.apk) ;;
-            *) [ -d "$arg" ] || die "not an APK, bundle or folder: $arg"
-               apks+=("$arg"/*.apk) ;;
-        esac
-    done
-    note "installing ${#apks[@]} APK file(s) on $ANDROID_SERIAL"
-    adb install-multiple -r -g "${apks[@]}"
+    collect_apks "$@"
+    note "installing ${#APKS[@]} APK file(s) on $ANDROID_SERIAL"
+    adb install-multiple -r -g "${APKS[@]}"
     warn_if_translated
 }
 
