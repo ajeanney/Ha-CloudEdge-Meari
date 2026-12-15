@@ -73,13 +73,21 @@ creates its certificate in `~/.mitmproxy/`.
 
 Pick one:
 
-- **Linux: redroid (recommended).** Needs Docker and a kernel with `binder`.
+- **Linux: redroid (recommended).** Android 14 in Docker, with Intel's ARM
+  translator (libhoudini) so current Meari apps run on an x86 PC. Needs
+  Docker and a kernel with `binder`.
   Ubuntu and Debian usually need
   `sudo apt install linux-modules-extra-$(uname -r) && sudo modprobe binder_linux devices=binder,hwbinder,vndbinder`.
 
   ```bash
-  ./tools/app_capture.sh redroid-up      # first run downloads ~2 GB
+  ./tools/app_capture.sh redroid-up      # first run downloads ~1 GB
   ```
+
+  libhoudini is proprietary Intel software that Intel does not distribute.
+  `redroid-up` downloads it, checksum-pinned, from the third-party mirror the
+  community tool [redroid-script](https://github.com/ayasa520/redroid-script)
+  uses, and runs it inside the container. Skip redroid if that is not
+  acceptable to you.
 
   Apps and logins persist across `redroid-down` / `redroid-up`.
 - **Windows, macOS or Linux: Android Studio emulator.** In the Device
@@ -111,8 +119,8 @@ The simplest source is your own phone. Plug it in by USB, then:
 `install` also accepts a single `.apk`, or an `.xapk`/`.apks`/`.apkm` bundle
 downloaded from an APK mirror.
 
-On redroid and x86 emulators, recent app versions close as soon as they
-start; see [App closes at once](#troubleshooting).
+On x86 emulators, recent app versions close as soon as they start; see
+[App closes at once](#troubleshooting).
 
 | App | Package |
 |---|---|
@@ -156,7 +164,10 @@ used redroid and want to delete it.
 
 Environment variables: `ANDROID_SERIAL` (device to use), `CAPTURE_DIR`
 (default `app_captures/`, gitignored), `MITM_PORT` (default `18080`),
-`REDROID_IMAGE`, `REDROID_NAME`, `REDROID_ADB` (default `127.0.0.1:5555`).
+`REDROID_IMAGE`, `REDROID_NAME`, `REDROID_ADB` (default `127.0.0.1:5555`),
+`HOUDINI_URL`/`HOUDINI_SHA256`, `HOUDINI_HACK_URL`/`HOUDINI_HACK_SHA256` and
+`HOUDINI_IMAGE` (the local image built from them; `docker rmi` it after
+changing any of these).
 
 ### Troubleshooting
 
@@ -167,17 +178,13 @@ Environment variables: `ANDROID_SERIAL` (device to use), `CAPTURE_DIR`
 - **The app shows no network after `start`**: the device still points at the
   proxy from an interrupted session. Run `./tools/app_capture.sh stop`, or
   `adb shell settings put global http_proxy :0`.
-- **App closes at once** (only its icon shows): recent app versions,
-  starting with CloudEdge 6.4.0, are protected by a packer (ijiami) that
-  crashes under the ARM translation used by redroid and by x86 emulators.
-  `install` warns when it sees it. Options:
-  - install an older version of the app: CloudEdge 6.1.4 runs on redroid.
-    Look in an APK mirror's version history, then
-    `adb uninstall <package>` and `install` the older file;
-  - use an ARM device, where nothing is translated: a rooted phone, or the
-    Android Studio emulator with an arm64 image on an Apple silicon Mac
-    (untested);
-  - use [option A](#a-phone-app-no-computer).
+- **App closes at once** (only its icon shows): on x86 Android other than
+  `redroid-up` (such as the Android Studio emulator), current Meari apps
+  (CloudEdge 6.3.7 and later) crash under Google's ARM translator: their
+  packer and native video player do not run there. `install` warns about it.
+  Use `redroid-up`, which runs them with Intel's translator, an ARM device
+  (a rooted phone), or [option A](#a-phone-app-no-computer). Older app
+  versions are no way out: the cloud refuses them after login.
 
 ## For maintainers
 

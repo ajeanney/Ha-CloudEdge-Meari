@@ -9,10 +9,17 @@ set -euo pipefail
 REPO=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 : "${CAPTURE_DIR:=$REPO/app_captures}"
 : "${MITM_PORT:=18080}"
-# Android 14 with ARM64 translation; the digest Redroid-Lab validated with ARM-only vendor apps.
+# Android 14; the digest Redroid-Lab validated with ARM-only vendor apps.
 : "${REDROID_IMAGE:=redroid/redroid@sha256:11d58a64bfbde2253d1cce81bff409ff58174980222d1bada232d9ef59181191}"
 : "${REDROID_NAME:=cloudplus-redroid}"
 : "${REDROID_ADB:=127.0.0.1:5555}"
+# Intel's ARM translator (libhoudini, proprietary, from a third-party mirror, as
+# redroid-script uses) plus the linker-config patch it needs on Android 14.
+: "${HOUDINI_URL:=https://github.com/rote66/vendor_intel_proprietary_houdini/archive/0c149b1e14d7bfd4b2af261afc6f2e80517dbd98.zip}"
+: "${HOUDINI_SHA256:=41dd445b489549692a2b874b31f0c6b7c5c94547d7c9eca467b8f5794a78706e}"
+: "${HOUDINI_HACK_URL:=https://github.com/rote66/redroid_libhoudini_hack/archive/a2194c5e294cbbfdfe87e51eb9eddb4c3621d8c3.zip}"
+: "${HOUDINI_HACK_SHA256:=5c904d6db5e15adc37ffadde5f21437ccabf86c1e94a3a0e4f77371a90776983}"
+: "${HOUDINI_IMAGE:=cloudplus-redroid-houdini:14}"
 DEV_DIR=/data/local/tmp/cloudplus-capture
 CURRENT=$CAPTURE_DIR/.current
 
@@ -156,6 +163,33 @@ cmd_stop() {
     note "share $sess.tar.gz PRIVATELY (it contains your account token, see docs/app-capture.md)"
 }
 
+fetch_verified() {  # url sha256 dest
+    curl -fsSL -o "$3" "$1"
+    [ "$(sha256sum "$3" | cut -d' ' -f1)" = "$2" ] || die "checksum mismatch for $1; try again"
+}
+
+# shortcut: the local tag does not track REDROID_IMAGE/HOUDINI_*; after changing
+# them, run `docker rmi $HOUDINI_IMAGE` to rebuild.
+build_houdini_image() {
+    local ctx
+    docker image inspect "$HOUDINI_IMAGE" >/dev/null 2>&1 && return 0
+    need curl unzip
+    ctx=$(mktemp -d)
+    # shellcheck disable=SC2064  # expand now: $ctx is local and gone when EXIT fires
+    trap "rm -rf '$ctx'" EXIT
+    note "adding Intel's ARM translator (libhoudini) to Android (one-time, ~75 MB download)"
+    fetch_verified "$HOUDINI_URL" "$HOUDINI_SHA256" "$ctx/houdini.zip"
+    fetch_verified "$HOUDINI_HACK_URL" "$HOUDINI_HACK_SHA256" "$ctx/hack.zip"
+    unzip -q "$ctx/houdini.zip" '*/prebuilts/*' -d "$ctx/x"
+    unzip -q "$ctx/hack.zip" '*/14.0.0/*' -d "$ctx/x"
+    mkdir "$ctx/system"
+    cp -R "$ctx"/x/*/prebuilts/. "$ctx"/x/*/14.0.0/. "$ctx/system/"
+    chmod -R a+rX "$ctx/system"
+    chmod 755 "$ctx"/system/bin/*
+    printf 'FROM %s\nCOPY system /system\n' "$REDROID_IMAGE" >"$ctx/Dockerfile"
+    docker build -q -t "$HOUDINI_IMAGE" "$ctx" >/dev/null
+}
+
 cmd_redroid_up() {
     local i
     [ "$(uname -s)" = Linux ] || die "redroid needs a Linux host; use an Android emulator or a rooted phone (docs/app-capture.md)"
@@ -164,17 +198,19 @@ cmd_redroid_up() {
         die "this kernel has no binder; on Debian/Ubuntu: sudo apt install linux-modules-extra-\$(uname -r) && sudo modprobe binder_linux devices=binder,hwbinder,vndbinder"
     if ! redroid_running; then
         docker rm -f "$REDROID_NAME" >/dev/null 2>&1 || true
-        note "starting Android in Docker ($REDROID_NAME); the first run downloads ~2 GB"
-        # ADB stays on loopback: this guest is rooted.
+        build_houdini_image
+        note "starting Android in Docker ($REDROID_NAME); the first run downloads ~1 GB"
+        # ADB stays on loopback: this guest is rooted. No ro.enable.native.bridge.exec:
+        # registering ARM binfmt handlers from a privileged container changes the host kernel.
         docker run -d --privileged --name "$REDROID_NAME" \
-            -v "$REDROID_NAME-data:/data" -p "$REDROID_ADB:5555" "$REDROID_IMAGE" \
+            -v "$REDROID_NAME-data:/data" -p "$REDROID_ADB:5555" "$HOUDINI_IMAGE" \
             androidboot.redroid_width=720 androidboot.redroid_height=1280 \
             androidboot.redroid_dpi=320 androidboot.redroid_gpu_mode=guest \
             androidboot.use_memfd=1 \
-            ro.product.cpu.abilist=x86_64,x86,arm64-v8a \
-            ro.product.cpu.abilist64=x86_64,arm64-v8a ro.product.cpu.abilist32=x86 \
-            ro.dalvik.vm.isa.arm64=x86_64 ro.enable.native.bridge.exec=1 \
-            ro.dalvik.vm.native.bridge=libndk_translation.so >/dev/null
+            ro.product.cpu.abilist=x86_64,x86,arm64-v8a,armeabi-v7a,armeabi \
+            ro.product.cpu.abilist64=x86_64,arm64-v8a ro.product.cpu.abilist32=x86,armeabi-v7a,armeabi \
+            ro.dalvik.vm.isa.arm=x86 ro.dalvik.vm.isa.arm64=x86_64 \
+            ro.dalvik.vm.native.bridge=libhoudini.so >/dev/null
     fi
     # A transport left over from an old container can hang probes, so bound each one.
     adb disconnect "$REDROID_ADB" >/dev/null 2>&1 || true
@@ -234,17 +270,16 @@ cmd_install() {
     done
     note "installing ${#apks[@]} APK file(s) on $ANDROID_SERIAL"
     adb install-multiple -r -g "${apks[@]}"
-    warn_if_packed "${apks[0]}"
+    warn_if_translated
 }
 
-# The ijiami packer (CloudEdge 6.4.0+) loads its x86 library into the app's
-# translated ARM process, then crashes under ARM translation. Seen 2026-11.
-warn_if_packed() {
-    command -v unzip >/dev/null || return 0
-    unzip -Z1 "$1" 'assets/ijm_lib/*' >/dev/null 2>&1 || return 0
-    case $(adb shell getprop ro.product.cpu.abi | tr -d '\r') in
-        x86*) warn "this app version is protected by a packer that crashes on x86 Android (redroid, x86 emulators): the app will close right after its icon shows"
-              warn "use an older version of the app, an ARM device, or the phone option; see 'App closes at once' in docs/app-capture.md" ;;
+# Recent Meari apps (CloudEdge 6.3.7+, seen 2026-12) crash under Google's ARM
+# translator: its packer and native player fail there. Intel's (libhoudini) runs them.
+warn_if_translated() {
+    case $(adb shell getprop ro.product.cpu.abi | tr -d '\r'):$(adb shell getprop ro.dalvik.vm.native.bridge | tr -d '\r') in
+        x86*:libhoudini.so) ;;
+        x86*) warn "recent Meari apps close right after start on this x86 Android (Google's ARM translator)"
+              warn "use '$0 redroid-up' or an ARM device; see 'App closes at once' in docs/app-capture.md" ;;
     esac
 }
 
@@ -263,7 +298,7 @@ usage() {
     cat <<EOF
 Usage: $0 <command>
 
-  redroid-up              Linux only: start a rooted Android 14 in Docker
+  redroid-up              Linux only: start a rooted Android 14 in Docker (runs ARM apps)
   redroid-down [--purge]  stop it (--purge also deletes its apps and logins)
   pull-apk <package>      copy an installed app off a USB-connected phone
   install <apk|dir|apkm>  install an app on the capture device
