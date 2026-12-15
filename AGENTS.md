@@ -25,6 +25,9 @@ regression tests live in `tests/`. Validate with [debug.py](debug.py).
 | [custom_components/cloudplus/coordinator/](custom_components/cloudplus/coordinator/) | Per-camera worker, state machine, MPEG-TS muxer + fan-out. |
 | [custom_components/cloudplus/p2p_streamer/](custom_components/cloudplus/p2p_streamer/) | Protocol stack: discovery → signaling → ICE/TURN → KCP → VVP. |
 | [debug_tools/](debug_tools/) + [debug.py](debug.py) | CLI harness — same code path as HA, drives ffplay. |
+| [tools/app_capture.sh](tools/app_capture.sh) | User-facing recorder of the official app's traffic (any rooted adb device, or redroid). |
+| [tools/app_decompile.sh](tools/app_decompile.sh) | Decompiles an official app (jadx; `--native` adds Ghidra; `--unpack` dumps packed apps from memory via [tools/app_unpack.py](tools/app_unpack.py)) into `tools/decompiled/`. |
+| [tools/lib/](tools/lib/) | Shell helpers shared by `tools/*.sh` (messages, downloads, Java lookup, APK bundles, adb). Add shared code here, not to one tool. |
 | [docs/](docs/) | Architecture, protocol, streaming, motion, diagnosis. |
 
 Module-by-module map: [docs/architecture.md](docs/architecture.md).
@@ -107,14 +110,17 @@ adding suppressions.
 
 Allowed without asking: reading any file, editing integration/engine/doc
 files, running `python debug.py …` against the user's camera, running
-`pylint`.
+`pylint`, running [tools/app_decompile.sh](tools/app_decompile.sh) (including
+`--unpack` on the local redroid guest), and reading `tools/decompiled/` and
+`tools/captures/`.
 
 Ask first: adding a runtime dependency (`manifest.json` `requirements`),
 bumping `manifest.json` `version` (triggers
 [.github/workflows/release-tags.yml](.github/workflows/release-tags.yml)),
 any `git commit` / `push` / branch / tag op (especially anything touching
-`main` or `dev`), or network captures / APK downloads / extra Meari-cloud
-traffic beyond a normal stream.
+`main` or `dev`), or network captures (including
+`tools/app_capture.sh start`) / APK downloads / extra Meari-cloud traffic
+beyond a normal stream.
 
 ## Security
 
@@ -137,4 +143,6 @@ traffic beyond a normal stream.
 | Why is live-start / wake / re-issue shaped this way? | [docs/streaming.md](docs/streaming.md) |
 | Motion / MQTT? | [docs/motion-events.md](docs/motion-events.md) |
 | Triaging a stream that "barely works"? | [docs/diagnosis.md](docs/diagnosis.md) |
+| Camera works in the app but not here? Read or make a recording of the app | [docs/app-capture.md](docs/app-capture.md) |
+| How does the official app do X? Read or decompile it | [docs/app-decompile.md](docs/app-decompile.md) |
 | Does Frigate stay online across sleep / wake? | [docs/e2e.md](docs/e2e.md) |

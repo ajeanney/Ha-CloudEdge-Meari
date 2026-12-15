@@ -1,5 +1,4 @@
 __pycache__/
-reverse_engineering/
 *.h26*
 *.apk
 *.xapk
@@ -22,3 +21,6 @@ logs/
 *.txt
 !requirements.txt
 !.pylintrc
+tools/apks/
+tools/captures/
+tools/decompiled/
