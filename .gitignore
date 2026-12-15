@@ -22,4 +22,4 @@ logs/
 *.txt
 !requirements.txt
 !.pylintrc
-app_captures/
+tools/captures/

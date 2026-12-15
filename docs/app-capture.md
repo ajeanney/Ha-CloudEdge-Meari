@@ -112,8 +112,8 @@ If several devices are connected, set `ANDROID_SERIAL` to the one to use
 The simplest source is your own phone. Plug it in by USB, then:
 
 ```bash
-./tools/app_capture.sh pull-apk com.cloudedge.smarteye   # copies it to app_captures/apks/
-./tools/app_capture.sh install app_captures/apks/com.cloudedge.smarteye
+./tools/app_capture.sh pull-apk com.cloudedge.smarteye   # copies it to tools/captures/apks/
+./tools/app_capture.sh install tools/captures/apks/com.cloudedge.smarteye
 ```
 
 `install` also accepts a single `.apk`, or an `.xapk`/`.apks`/`.apkm` bundle
@@ -146,7 +146,7 @@ Log in to the app in that window. Then:
 ./tools/app_capture.sh stop
 ```
 
-`stop` writes `app_captures/<UTC time>.tar.gz`. **Send that file privately.**
+`stop` writes `tools/captures/<UTC time>.tar.gz`. **Send that file privately.**
 When you are done, run `./tools/app_capture.sh redroid-down --purge` if you
 used redroid and want to delete it.
 
@@ -163,7 +163,7 @@ used redroid and want to delete it.
 ### Settings
 
 Environment variables: `ANDROID_SERIAL` (device to use), `CAPTURE_DIR`
-(default `app_captures/`, gitignored), `MITM_PORT` (default `18080`),
+(default `tools/captures/`, gitignored), `MITM_PORT` (default `18080`),
 `REDROID_IMAGE`, `REDROID_NAME`, `REDROID_ADB` (default `127.0.0.1:5555`),
 `HOUDINI_URL`/`HOUDINI_SHA256`, `HOUDINI_HACK_URL`/`HOUDINI_HACK_SHA256` and
 `HOUDINI_IMAGE` (the local image built from them; `docker rmi` it after

@@ -7,7 +7,7 @@
 set -euo pipefail
 
 REPO=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-: "${CAPTURE_DIR:=$REPO/app_captures}"
+: "${CAPTURE_DIR:=$REPO/tools/captures}"
 : "${MITM_PORT:=18080}"
 # Android 14; the digest Redroid-Lab validated with ARM-only vendor apps.
 : "${REDROID_IMAGE:=redroid/redroid@sha256:11d58a64bfbde2253d1cce81bff409ff58174980222d1bada232d9ef59181191}"
