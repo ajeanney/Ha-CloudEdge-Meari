@@ -91,6 +91,8 @@ MOTION_ALARM_TYPES = {1, 2, 11, 20}
 SOUND_ALARM_TYPES = {6, 7}
 # Doorbell button press, labelled "Visitor" in the apps' message list.
 DOORBELL_ALARM_TYPES = {3}
+# MQTT msgids the apps handle as an incoming doorbell call (onDoorbellCall).
+DOORBELL_CALL_MSGIDS = {111, 134}
 # Apps' devTypeID for doorbells (they show the Visitor message filter for these).
 DOORBELL_DEV_TYPE_IDS = {4, 6}
 

@@ -12,6 +12,7 @@ from typing import Any
 from .const import (
     ALARM_TYPE_NAMES,
     DOORBELL_ALARM_TYPES,
+    DOORBELL_CALL_MSGIDS,
     MOTION_ALARM_TYPES,
     SOUND_ALARM_TYPES,
 )
@@ -125,12 +126,24 @@ def _normalize(
 
 
 def is_alarm_push(payload: bytes) -> bool:
-    """True for an MQTT alarm push (``{"event": "alarm", ...}``)."""
+    """True for an MQTT alarm push (``{"event": "alarm", ...}``) or doorbell call.
+
+    Neither carries a reliable alarm type; the event log does.
+    """
     try:
         raw = json.loads(payload.decode("utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError):
         return False
-    return isinstance(raw, dict) and str(raw.get("event", "")).strip() == "alarm"
+    if not isinstance(raw, dict):
+        return False
+    if str(raw.get("event", "")).strip() == "alarm":
+        return True
+    # The apps read the msgid from params.result, or its "msg" wrapper.
+    params = raw.get("params")
+    result = params.get("result") if isinstance(params, dict) else None
+    if isinstance(result, dict) and isinstance(result.get("msg"), dict):
+        result = result["msg"]
+    return isinstance(result, dict) and _as_int(result.get("msgid")) in DOORBELL_CALL_MSGIDS
 
 
 def parse_motion_event(payload: bytes) -> dict[str, Any] | None:

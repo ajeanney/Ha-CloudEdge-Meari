@@ -85,7 +85,9 @@ MQTT alarm pushes look like `{"event": "alarm", "params": {"result": {"evt":
 `evt=1`, which would otherwise read as PIR), so the parser ignores it for
 `event == "alarm"` messages. An explicit type field in the push is still used.
 The push instead wakes the poll thread for an immediate event-log poll, which
-carries the real `eventType` and is de-duplicated as usual. If the event has
+carries the real `eventType` and is de-duplicated as usual. A doorbell call push
+(`params.result.msgid` 111 or 134, optionally under a `msg` wrapper — the apps'
+`onDoorbellCall`) is treated the same way. If the event has
 not reached the log yet, it arrives on the next regular poll.
 
 See [`const.py`](../custom_components/cloudplus/const.py) `ALARM_TYPE_NAMES`
