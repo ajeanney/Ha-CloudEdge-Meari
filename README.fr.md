@@ -249,11 +249,12 @@ que la caméra dort :
 C'est la différence entre Frigate qui "fonctionne simplement" avec ces caméras
 et Frigate pratiquement inutilisable avec elles.
 
-Certains carillons Meari sont annoncés par l'API comme `doorbell` /
-`pictureDoorBell` plutôt que `snap`, même si leur carte de capacités annonce
-`bat`. Le coordinateur traite ces catégories de carillons compatibles batterie
-comme des caméras sur batterie, elles utilisent donc le même cycle de vie
-réveil / flux au repos.
+Les carillons Meari sont annoncés par l'API comme `doorbell` /
+`pictureDoorBell` plutôt que `snap`. Le coordinateur traite un carillon comme
+une caméra sur batterie (capteurs de batterie, même cycle de vie réveil / flux
+au repos) quand les applications officielles afficheraient sa gestion de
+l'alimentation : sa carte de capacités annonce `bat` ou `pwm`, ou, pour les
+cartes de capacités antérieures à la version 6, son `devTypeID` vaut 4.
 
 ### Stream Host Mode
 

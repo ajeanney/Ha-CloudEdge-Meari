@@ -27,6 +27,17 @@ class ParseCapabilitiesTests(unittest.TestCase):
         self.assertEqual(IOT.parse_capabilities({"capability": "not json"}), {})
 
 
+class PowerManagementTests(unittest.TestCase):
+    def test_battery_or_power_management_flag(self):
+        self.assertTrue(IOT.supports_power_management({"ver": 85, "bat": 1}, {}))
+        self.assertTrue(IOT.supports_power_management({"ver": 85, "pwm": 1}, {}))
+        self.assertFalse(IOT.supports_power_management({"ver": 85}, {"devTypeID": 4}))
+
+    def test_old_capabilities_go_by_device_type(self):
+        self.assertTrue(IOT.supports_power_management({"ver": 5}, {"devTypeID": "4"}))
+        self.assertTrue(IOT.supports_power_management({}, {"devTypeID": 5}))
+        self.assertFalse(IOT.supports_power_management({}, {"devTypeID": 6}))
+
 
 class StatusPollIntervalTests(unittest.TestCase):
     def test_default_is_upstream_interval(self):

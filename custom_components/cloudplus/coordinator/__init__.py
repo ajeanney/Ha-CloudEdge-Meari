@@ -40,7 +40,7 @@ from ..p2p_streamer.codecs import (
     uses_arrival_timed_mux,
     uses_timestamp_timed_mux,
 )
-from .iot import parse_capabilities, status_poll_interval
+from .iot import parse_capabilities, status_poll_interval, supports_power_management
 from .motion import MotionEventListener
 from .ffmpeg_util import video_to_jpeg
 from .muxer import CameraFrameInterval, FfmpegMuxer
@@ -106,11 +106,9 @@ class CloudEdgeMeariCoordinator(CoordinatorStateMixin):
         self._device_name = str(device.get("deviceName", self._sn_num) or self._sn_num)
         self._device_category = str(device.get("_category", "")).lower()
         self._capabilities = parse_capabilities(device)
-        battery_capable_doorbell = (
-            self._device_category in {"doorbell", "picturedoorbell", "voicebell"}
-            and (self._as_int(self._capabilities.get("bat")) or 0) > 0
+        self._is_snap = self._device_category == "snap" or (
+            self.is_doorbell and supports_power_management(self._capabilities, device)
         )
-        self._is_snap = self._device_category == "snap" or battery_capable_doorbell
         self._iot_data: dict[int | str, Any] = {}
 
         self._available = False

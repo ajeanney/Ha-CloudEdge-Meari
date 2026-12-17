@@ -233,10 +233,11 @@ while the camera is asleep:
 This is the difference between Frigate "just working" with these cameras
 and Frigate being effectively unusable with them.
 
-Some Meari doorbells are reported by the API as `doorbell` / `pictureDoorBell`
-rather than `snap`, even though their capability map advertises `bat`. The
-coordinator treats those battery-capable doorbell categories as battery
-cameras so they use the same wake/idle-stream lifecycle.
+Meari doorbells are reported by the API as `doorbell` / `pictureDoorBell`
+rather than `snap`. The coordinator treats a doorbell as a battery camera
+(Battery sensors, same wake/idle-stream lifecycle) when the official apps
+would show its power management: its capability map advertises `bat` or
+`pwm`, or, for capability maps older than version 6, its `devTypeID` is 4.
 
 ### Stream Host Mode
 

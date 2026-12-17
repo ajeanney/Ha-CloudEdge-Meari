@@ -30,6 +30,18 @@ def capability_value(caps: Mapping[str, Any], name: str | None) -> int | None:
     return value if value >= 0 else None
 
 
+def supports_power_management(
+    caps: Mapping[str, Any], device: Mapping[str, Any]
+) -> bool:
+    """Whether the device runs on a battery (apps' isSupportPowerManagement)."""
+    if as_int(caps.get("bat")) > 0:
+        return True
+    if as_int(caps.get("ver")) >= 6:
+        return as_int(caps.get("pwm")) > 0
+    # Older capability maps carry no power flags; the apps go by device type.
+    return as_int(device.get("devTypeID")) in {4, 5}
+
+
 def status_poll_interval(options: Mapping[str, Any] | None) -> float:
     """Return the configured IoT status poll interval in seconds, clamped."""
     raw = (options or {}).get(CONF_STATUS_POLL_INTERVAL)
