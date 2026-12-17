@@ -42,7 +42,7 @@ class AlarmPushTests(unittest.TestCase):
     def test_push_does_not_notify_with_a_guessed_type(self):
         listener = MOTION.MotionEventListener(Mock())
         on_motion, on_sound = Mock(), Mock()
-        listener.register(42, "sn", on_motion, on_sound, Mock())
+        listener.register(42, "sn", on_motion, on_sound, Mock(), Mock())
         listener._handle_payload(self.PUSH, "mqtt")
         on_motion.assert_not_called()
         on_sound.assert_not_called()

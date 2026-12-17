@@ -150,6 +150,7 @@ discovered from the camera's IoT model values.
 | Motion              | `binary_sensor` | PIR / motion / AI alert (person, pet, package, etc.). |
 | Camera Awake        | `binary_sensor` | True while the camera is actively streaming. |
 | Charging            | `binary_sensor` | USB charging state (battery cameras). |
+| Doorbell            | `event`         | Fires `ring` when the doorbell button is pressed (doorbells only). Arrives with the event-log poll, so up to ~15 s after the press. |
 | Battery             | `sensor`        | Charge percentage (battery cameras). Read every 5 minutes and right after each wake. |
 | Battery Reported    | `sensor`        | When the camera last reported the Battery reading (timestamp). Meari's battery data has no time and the camera only reports while awake, so the reading is dated by the end of the real wake it followed. Kept across HA restarts (if the camera woke while HA was down, the real report is newer); unknown until the first such reading. |
 | Charge Status       | `sensor`        | Discharging / Charging / Full text status. |

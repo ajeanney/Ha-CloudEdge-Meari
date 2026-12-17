@@ -89,6 +89,10 @@ PTZ_DIRECTIONS: dict[str, tuple[int, int]] = {
 MOTION_ALARM_TYPES = {1, 2, 11, 20}
 # Noise / baby cry: own sensor so motion automations don't fire on crying.
 SOUND_ALARM_TYPES = {6, 7}
+# Doorbell button press, labelled "Visitor" in the apps' message list.
+DOORBELL_ALARM_TYPES = {3}
+# Apps' devTypeID for doorbells (they show the Visitor message filter for these).
+DOORBELL_DEV_TYPE_IDS = {4, 6}
 
 ALARM_TYPE_NAMES = {
     1: "PIR",

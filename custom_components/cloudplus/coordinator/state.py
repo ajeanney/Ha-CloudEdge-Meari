@@ -13,6 +13,7 @@ from ..api import MeariApiClient
 from ..const import (
     CONF_CHARGING_MODE,
     CONF_LENS,
+    DOORBELL_DEV_TYPE_IDS,
     IOT_CODE_BATTERY_PERCENT,
     IOT_CODE_CHARGE_STATUS,
     IOT_CODE_LAMP,
@@ -164,6 +165,12 @@ class CoordinatorStateMixin:
     @property
     def is_battery_camera(self) -> bool:
         return self._is_snap
+
+    @property
+    def is_doorbell(self) -> bool:
+        return self._device_category in {
+            "doorbell", "picturedoorbell", "voicebell"
+        } or self._as_int(self._device.get("devTypeID")) in DOORBELL_DEV_TYPE_IDS
 
     @property
     def camera_awake(self) -> bool:
@@ -505,6 +512,10 @@ class CoordinatorStateMixin:
         self._sound_callbacks.append(cb)
         return lambda: self._remove_callback(self._sound_callbacks, cb)
 
+    def register_ring_callback(self, cb: Callable[[], None]) -> Callable[[], None]:
+        self._ring_callbacks.append(cb)
+        return lambda: self._remove_callback(self._ring_callbacks, cb)
+
     def register_update_callback(self, cb: Callable[[], None]) -> Callable[[], None]:
         self._update_callbacks.append(cb)
         return lambda: self._remove_callback(self._update_callbacks, cb)
@@ -536,6 +547,12 @@ class CoordinatorStateMixin:
             return
         for cb in list(self._sound_callbacks):
             self.hass.loop.call_soon_threadsafe(cb, sound_type)
+
+    def _note_ring(self) -> None:
+        if self.hass.loop.is_closed():
+            return
+        for cb in list(self._ring_callbacks):
+            self.hass.loop.call_soon_threadsafe(cb)
 
     def _set_camera_awake(self, awake: bool) -> None:
         awake = bool(awake)

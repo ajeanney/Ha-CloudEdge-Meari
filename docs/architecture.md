@@ -50,6 +50,7 @@ derived from the camera's IoT model:
 | `camera.py` | Live + idle MPEG-TS stream. | — |
 | `binary_sensor.py` | Motion / Awake / Charging. | — |
 | `button.py` | Wake Camera, Sleep Camera. | — |
+| `event.py` | Doorbell (`ring`; doorbells only, `coordinator.is_doorbell`). | — |
 | `sensor.py` | Battery, Battery Reported, Charge Status. | Temperature, Humidity, WiFi Signal. |
 | `number.py` | Motion Timeout. | Sensitivities, intervals, brightness, volume… |
 | `select.py` | Stream Host Mode, Stream Quality, Lens (dual-lens cameras). | Day/Night, SD record, anti-flicker… |
