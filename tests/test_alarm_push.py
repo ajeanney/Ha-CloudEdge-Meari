@@ -36,13 +36,22 @@ class AlarmPushTests(unittest.TestCase):
         self.assertFalse(EVENT.is_alarm_push(b"not json"))
         self.assertFalse(EVENT.is_alarm_push(b"[]"))
 
+    def test_doorbell_call_push_is_detected(self):
+        for msgid in (111, "134"):
+            push = {"event": "x", "params": {"result": {"msgid": msgid, "data": {}}}}
+            self.assertTrue(EVENT.is_alarm_push(json.dumps(push).encode()))
+            push["params"]["result"] = {"msg": {"msgid": msgid}}
+            self.assertTrue(EVENT.is_alarm_push(json.dumps(push).encode()))
+        other = {"params": {"result": {"msgid": 809}}}
+        self.assertFalse(EVENT.is_alarm_push(json.dumps(other).encode()))
+
     def test_evt_flag_is_not_used_as_alarm_type(self):
         self.assertIsNone(EVENT.parse_motion_event(self.PUSH))
 
     def test_push_does_not_notify_with_a_guessed_type(self):
         listener = MOTION.MotionEventListener(Mock())
         on_motion, on_sound = Mock(), Mock()
-        listener.register(42, "sn", on_motion, on_sound, Mock())
+        listener.register(42, "sn", on_motion, on_sound, Mock(), Mock())
         listener._handle_payload(self.PUSH, "mqtt")
         on_motion.assert_not_called()
         on_sound.assert_not_called()

@@ -200,6 +200,7 @@ class CloudEdgeMeariCoordinator(CoordinatorStateMixin):
         self._update_callbacks: list[Callable[[], None]] = []
         self._motion_callbacks: list[Callable[[], None]] = []
         self._sound_callbacks: list[Callable[[str], None]] = []
+        self._ring_callbacks: list[Callable[[], None]] = []
 
     async def async_start(self) -> None:
         if self._running:
@@ -477,6 +478,7 @@ class CloudEdgeMeariCoordinator(CoordinatorStateMixin):
                 self._note_motion,
                 self._note_sound,
                 self._note_event_image,
+                self._note_ring,
             )
             self._motion_listener = listener
             listener.start()

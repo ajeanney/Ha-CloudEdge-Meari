@@ -138,6 +138,7 @@ class MotionEventListener:
                 Callable[[str, bytes | None], None],
                 Callable[[str], None],
                 Callable[[bytes], None],
+                Callable[[], None],
             ]
         ] = []
         self._lock = threading.Lock()
@@ -167,8 +168,9 @@ class MotionEventListener:
         on_motion: Callable[[str, bytes | None], None],
         on_sound: Callable[[str], None],
         on_image: Callable[[bytes], None],
+        on_ring: Callable[[], None],
     ) -> Callable[[], None]:
-        item = (str(device_id), str(sn_num), on_motion, on_sound, on_image)
+        item = (str(device_id), str(sn_num), on_motion, on_sound, on_image, on_ring)
         with self._lock:
             self._callbacks.append(item)
 
@@ -445,15 +447,16 @@ class MotionEventListener:
             Callable[[str, bytes | None], None],
             Callable[[str], None],
             Callable[[bytes], None],
+            Callable[[], None],
         ]
     ]:
         with self._lock:
             callbacks = list(self._callbacks)
         return [
-            (registered_sn, on_motion, on_sound, on_image)
-            for registered_device_id, registered_sn, on_motion, on_sound, on_image in callbacks
-            if (device_id and device_id == registered_device_id)
-            or (not device_id and license_id and license_id == registered_sn)
+            item[1:]
+            for item in callbacks
+            if (device_id and device_id == item[0])
+            or (not device_id and license_id and license_id == item[1])
         ]
 
     def _handle_payload(self, payload: bytes, source: str) -> None:
@@ -462,7 +465,9 @@ class MotionEventListener:
         except (ValueError, KeyError, TypeError) as exc:
             _LOGGER.debug("MQTT motion payload parse failed: %s", exc)
             return
-        if not event or not (event["is_motion"] or event["is_sound"]):
+        if not event or not (
+            event["is_motion"] or event["is_sound"] or event["is_doorbell"]
+        ):
             return
 
         device_id = event["device_id"]
@@ -475,8 +480,20 @@ class MotionEventListener:
                 "Sound alarm %s via %s for device %s (%d camera(s))",
                 event["evt_name"], source, device_id, len(callbacks),
             )
-            for _sn, _on_motion, on_sound, _on_image in callbacks:
+            for _sn, _on_motion, on_sound, _on_image, _on_ring in callbacks:
                 on_sound(str(event["evt_name"]))
+            return
+        if event["is_doorbell"]:
+            # A ring is an event, not a state: only the event log's msgID de-dup
+            # guarantees one ring per press. MQTT pushes just wake that poll.
+            if source != "event list":
+                return
+            _LOGGER.debug(
+                "Doorbell ring via %s for device %s (%d camera(s))",
+                source, device_id, len(callbacks),
+            )
+            for _sn, _on_motion, _on_sound, _on_image, on_ring in callbacks:
+                on_ring()
             return
 
         motion_type = str(event["evt_name"])
@@ -494,7 +511,7 @@ class MotionEventListener:
             else "not uploaded yet, retrying" if image_url
             else "no URL in event",
         )
-        for sn_num, on_motion, _on_sound, _on_image in callbacks:
+        for sn_num, on_motion, _on_sound, _on_image, _on_ring in callbacks:
             event_image = (
                 _decode_event_snapshot(encrypted_image, sn_num)
                 if encrypted_image
@@ -542,7 +559,7 @@ class MotionEventListener:
         _LOGGER.debug(
             "Event image for device %s downloaded on attempt %d", alarm_key, attempt
         )
-        for sn_num, _on_motion, _on_sound, on_image in callbacks:
+        for sn_num, _on_motion, _on_sound, on_image, _on_ring in callbacks:
             event_image = _decode_event_snapshot(encrypted_image, sn_num)
             if event_image is not None:
                 on_image(event_image)

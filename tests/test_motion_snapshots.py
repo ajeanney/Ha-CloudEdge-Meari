@@ -41,8 +41,9 @@ class MotionSnapshotTests(unittest.TestCase):
         self.other = Mock()
         self.sound = Mock()
         self.image = Mock()
-        self.listener.register(42, SERIAL, self.received, self.sound, self.image)
-        self.listener.register(43, "other-camera", self.other, Mock(), Mock())
+        self.ring = Mock()
+        self.listener.register(42, SERIAL, self.received, self.sound, self.image, self.ring)
+        self.listener.register(43, "other-camera", self.other, Mock(), Mock(), Mock())
 
     def dispatch(self, **overrides):
         event = {"deviceID": "42", "eventType": 2, "imageUrl": IMAGE_URL}
@@ -137,6 +138,29 @@ class MotionSnapshotTests(unittest.TestCase):
         self.other.assert_not_called()
         self.api.download_snapshot.assert_not_called()
 
+    def test_visitor_rings_once_from_event_log_only(self):
+        visitor = {"deviceID": "42", "eventType": 3, "msgID": "old"}
+        self.api.get_device_events.side_effect = (
+            lambda device, _day: [visitor] if device == "42" else []
+        )
+        self.api.get_new_device_events.return_value = [
+            {"deviceID": "42", "imageAlertType": "3", "devLocalTime": "20261216115200"}
+        ]
+        self.listener._poll_device_events()
+        self.api.get_device_events.side_effect = (
+            lambda device, _day: [visitor, dict(visitor, msgID="new")]
+            if device == "42" else []
+        )
+        self.api.get_new_device_events.return_value = [
+            {"deviceID": "42", "imageAlertType": "3", "devLocalTime": "20261216115300"}
+        ]
+        self.dispatch(eventType=3)  # an MQTT copy of the same press
+        self.listener._poll_device_events()
+        self.listener._poll_device_events()
+        self.ring.assert_called_once_with()
+        self.received.assert_not_called()
+        self.sound.assert_not_called()
+
     def test_poll_startup_seeds_without_notifying_then_delivers_new_image(self):
         old = {"deviceID": "42", "eventType": 2, "msgID": "old", "imageUrl": IMAGE_URL}
         self.api.get_device_events.side_effect = lambda device, _day: [old] if device == "42" else []
@@ -159,7 +183,7 @@ class MotionSnapshotTests(unittest.TestCase):
             {"deviceID": "44", "imageAlertType": "2", "devLocalTime": "20261108101010"}
         ]
         self.listener._poll_device_events()
-        self.listener.register(44, "late-camera", late, Mock(), Mock())
+        self.listener.register(44, "late-camera", late, Mock(), Mock(), Mock())
         self.listener._poll_device_events()
         self.listener._poll_device_events()
         late.assert_not_called()

@@ -85,7 +85,9 @@ MQTT alarm pushes look like `{"event": "alarm", "params": {"result": {"evt":
 `evt=1`, which would otherwise read as PIR), so the parser ignores it for
 `event == "alarm"` messages. An explicit type field in the push is still used.
 The push instead wakes the poll thread for an immediate event-log poll, which
-carries the real `eventType` and is de-duplicated as usual. If the event has
+carries the real `eventType` and is de-duplicated as usual. A doorbell call push
+(`params.result.msgid` 111 or 134, optionally under a `msg` wrapper — the apps'
+`onDoorbellCall`) is treated the same way. If the event has
 not reached the log yet, it arrives on the next regular poll.
 
 See [`const.py`](../custom_components/cloudplus/const.py) `ALARM_TYPE_NAMES`
@@ -98,7 +100,12 @@ since the last event. Alarms in `SOUND_ALARM_TYPES = {6, 7}` (Noise, Baby
 cry) go to a separate **Sound** binary sensor instead (device class `sound`,
 `sound_type` attribute), held on for the motion timeout and never waking the
 camera. It is only created when the camera advertises sound, cry or
-abnormal-noise detection. Other alarm types (Visitor, Package, etc.) are
+abnormal-noise detection. Alarms in `DOORBELL_ALARM_TYPES = {3}` (Visitor: the doorbell
+button was pressed) fire `ring` on the **Doorbell** event entity, created for
+cameras in a doorbell category or with the apps' doorbell `devTypeID` (4 or 6).
+A ring is an event, not a state, so it is only fired from the per-device event
+log, whose `msgID` de-dup guarantees one ring per press; MQTT and summary copies
+of the same press are ignored. Other alarm types (Package, etc.) are
 classified by `motion_event.py` but currently routed only to logs / future
 event sensors.
 
@@ -222,6 +229,7 @@ regular poller can deliver an image-bearing event later. The first,
 inline download can delay motion delivery by the helper's timeout (currently
 ten seconds).
 
+Every doorbell ring logs `Doorbell ring via event list for device …`.
 Every motion or sound alarm logs one debug line with its delivery path
 (`mqtt`, `event list`, `event summary`), alarm type, device id, the number of
 matching cameras and the event-image outcome (`downloaded`, `not uploaded yet,

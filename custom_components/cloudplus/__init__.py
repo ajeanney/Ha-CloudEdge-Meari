@@ -44,6 +44,7 @@ PLATFORMS = [
     "camera",
     "binary_sensor",
     "button",
+    "event",
     "sensor",
     "number",
     "select",
