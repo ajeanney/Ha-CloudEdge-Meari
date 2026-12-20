@@ -25,6 +25,7 @@ The account profile must match the app used to register the account:
 - ANRAN
 - Arenti
 - BoifunCam
+- COOAU Cam (Android package `com.cooau.smartlife`)
 - HeimLife (HeimVision)
 - ieGeek
 - YesIHome (Android package `com.yesihome.smartlife`)

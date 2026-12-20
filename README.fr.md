@@ -28,6 +28,7 @@ compte :
 - ANRAN
 - Arenti
 - BoifunCam
+- COOAU Cam (paquet Android `com.cooau.smartlife`)
 - HeimLife (HeimVision)
 - ieGeek
 - YesIHome (paquet Android `com.yesihome.smartlife`)
