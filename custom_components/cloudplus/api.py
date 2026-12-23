@@ -114,6 +114,14 @@ APP_PROFILE_CONFIG: dict[str, AppProfileConfig] = {
         vvp_stream_flag=0,
     ),
     "yesihome": AppProfileConfig("119", "6.2.0", "1061", REDIRECT_URL, "119"),
+    "cooau": AppProfileConfig(
+        "65",
+        "6.3.1",
+        "1063",
+        REDIRECT_URL,
+        "65",
+        encrypted_login=True,
+    ),
 }
 
 PLATFORM_REGIONS = {"eu", "us", "as", "cn"}

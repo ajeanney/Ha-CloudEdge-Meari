@@ -40,6 +40,7 @@ APP_PROFILE_NAMES = {
     "arenti": "Arenti",
     "heimlife": "HeimLife",
     "yesihome": "YesIHome",
+    "cooau": "COOAU Cam",
 }
 APP_PROFILES = list(APP_PROFILE_NAMES)
 
