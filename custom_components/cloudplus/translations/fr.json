@@ -1,0 +1,99 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Compte CloudEdge / Meari",
+        "description": "Entrez vos identifiants CloudEdge / Meari.",
+        "data": {
+          "email": "E-mail",
+          "password": "Mot de passe",
+          "country_code": "Code pays (ISO, ex. FR)",
+          "phone_code": "Indicatif téléphonique (ex. 33)",
+          "app_profile": "Application utilisée"
+        }
+      },
+      "camera": {
+        "title": "Sélectionner une caméra",
+        "description": "Choisissez la caméra à ajouter.",
+        "data": {
+          "selected_camera": "Caméra"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Échec de connexion à l'API CloudEdge.",
+      "invalid_auth": "E-mail ou mot de passe invalide.",
+      "no_devices": "Aucune caméra compatible trouvée sur ce compte.",
+      "unknown": "Une erreur inattendue est survenue."
+    },
+    "abort": {
+      "already_configured": "Toutes les caméras de ce compte sont déjà configurées."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Paramètres de la caméra",
+        "description": "Modifier les paramètres de la caméra.",
+        "data": {
+          "password": "Mot de passe du compte (laisser vide pour conserver)",
+          "video_password": "Mot de passe de chiffrement vidéo (E2EE)",
+          "status_poll_interval": "Intervalle de rafraîchissement (secondes)",
+          "country_code": "Code pays",
+          "phone_code": "Indicatif téléphonique",
+          "app_profile": "Profil d'application"
+        }
+      }
+    },
+    "error": {
+      "unknown": "Une erreur inattendue est survenue."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "motion": {
+        "name": "Mouvement"
+      },
+      "awake": {
+        "name": "Caméra éveillée"
+      },
+      "charging": {
+        "name": "En charge"
+      }
+    },
+    "button": {
+      "wake": {
+        "name": "Réveiller la caméra"
+      },
+      "sleep": {
+        "name": "Mettre en veille"
+      }
+    },
+    "camera": {
+      "camera": {
+        "name": "Caméra"
+      }
+    },
+    "number": {
+      "motion_timeout": {
+        "name": "Délai de mouvement"
+      }
+    },
+    "sensor": {
+      "battery": {
+        "name": "Batterie"
+      },
+      "battery_reported": {
+        "name": "Batterie signalée"
+      }
+    },
+    "switch": {
+      "motion_wake": {
+        "name": "Réveil sur mouvement"
+      },
+      "charging_mode": {
+        "name": "Mode charge"
+      }
+    }
+  }
+}
