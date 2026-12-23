@@ -25,6 +25,7 @@ CONF_CHARGING_MODE = "charging_mode"
 CONF_CHARGING_RESTORE = "charging_mode_restore"
 
 DEFAULT_MOTION_TIMEOUT = 120
+MAX_MOTION_TIMEOUT = 3600
 # Seconds between IoT status reads (sensors, switches, selects).
 DEFAULT_STATUS_POLL_INTERVAL = 300
 MIN_STATUS_POLL_INTERVAL = 15

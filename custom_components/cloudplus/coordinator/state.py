@@ -19,6 +19,7 @@ from ..const import (
     IOT_CODE_CHARGE_STATUS,
     IOT_CODE_LAMP,
     IOT_CODE_VIDEO_ENCRYPTION,
+    MAX_MOTION_TIMEOUT,
     PTZ_DIRECTIONS,
     STREAM_HOST_MODES,
 )
@@ -388,7 +389,7 @@ class CoordinatorStateMixin:
         self._fire_update()
 
     def set_motion_timeout(self, seconds: int) -> None:
-        self._motion_timeout = max(10, min(600, int(seconds)))
+        self._motion_timeout = max(10, min(MAX_MOTION_TIMEOUT, int(seconds)))
         if self._camera_awake:
             self._extend_live_deadline()
         self._fire_update()

@@ -10,7 +10,7 @@ from homeassistant.const import PERCENTAGE, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_MOTION_TIMEOUT, DOMAIN
+from .const import CONF_MOTION_TIMEOUT, DOMAIN, MAX_MOTION_TIMEOUT
 from .coordinator import CloudEdgeMeariCoordinator
 from .entity import CloudEdgeMeariEntity, CloudEdgeMeariIotNumericEntity
 from .meari_commands import (
@@ -189,7 +189,7 @@ class CloudEdgeMeariMotionTimeout(CloudEdgeMeariEntity, NumberEntity):
     _attr_name = "Motion Timeout"
     _attr_icon = "mdi:timer-outline"
     _attr_native_min_value = 10
-    _attr_native_max_value = 600
+    _attr_native_max_value = MAX_MOTION_TIMEOUT
     _attr_native_step = 10
     _attr_native_unit_of_measurement = UnitOfTime.SECONDS
     _attr_mode = NumberMode.SLIDER
