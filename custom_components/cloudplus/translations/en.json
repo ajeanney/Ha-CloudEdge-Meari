@@ -71,6 +71,7 @@
     },
     "switch": {
       "motion_wake": { "name": "Wake on Motion" },
+      "view_wake": { "name": "Wake on View" },
       "charging_mode": { "name": "Charging Mode" }
     }
   }

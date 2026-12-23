@@ -91,6 +91,9 @@
       "motion_wake": {
         "name": "Réveil sur mouvement"
       },
+      "view_wake": {
+        "name": "Réveil à l'affichage"
+      },
       "charging_mode": {
         "name": "Mode charge"
       }

@@ -84,6 +84,12 @@ def _bootstrap_integration_modules() -> dict[str, Any]:
             def __init__(self) -> None:
                 pass
 
+            async def async_create_stream(self) -> Any:
+                return None
+
+            async def async_handle_async_webrtc_offer(self, *_args: Any) -> None:
+                return None
+
         class CameraEntityFeature:
             """Stub of HA's CameraEntityFeature flags for standalone loading."""
 

@@ -59,7 +59,7 @@ each app's own identity during login.s
 - **Motion / AI alerts via MQTT** — battery cameras push PIR, person, pet,
   package and visitor events in real time through the Meari IoT broker.
 - **Battery-camera wake control** — manual wake button, auto-wake on motion
-  switch, and configurable wake duration.
+  and on live view switches, and configurable wake duration.
 - **Full settings surface** — most camera IoT toggles (LED, PIR, sirens,
   day/night, recording, anti-flicker, ONVIF, HomeKit, …) appear as native
   HA entities and write back to the camera.
@@ -158,6 +158,7 @@ discovered from the camera's IoT model values.
 | Wake Camera         | `button`        | Manually wake the camera. |
 | Sleep Camera        | `button`        | End the live session now. Motion keeps updating the Motion sensor but does not wake the camera again until Wake Camera is pressed or Wake on Motion is turned on. |
 | Wake on Motion      | `switch`        | Toggle auto-wake when a motion event fires. Kept across restarts. |
+| Wake on View        | `switch`        | Off by default. Opening the camera's live view in HA (WebRTC or HLS) wakes the camera like Wake Camera, so it stays live for Motion Timeout, the cap that protects the battery; reopening the view wakes it again. Frigate and other clients reading the stream URL never wake it. Kept across restarts. |
 | Charging Mode       | `switch`        | Battery cameras: keep the camera asleep so it can charge. On ends the live session; motion, Wake on Motion, Wake Camera (which then reports an error) and pan/tilt no longer wake the camera; and it turns off whichever of these are on: lamp, status LED, RGB light, laser, PIR, motion / smart / person (day and night) / tracking / face / sound / cry / noise / pet detection, SD recording, floodlight and siren linkage, siren and flash. The Wi-Fi link that carries a wake-up stays. Off turns back on what it turned off (listed in the `will_restore` attribute), except the lamp, RGB light and laser, which stay off; any that fail stay listed (`restore_failed`) and are retried on the next cycle. Settings go to the Meari cloud and a sleeping camera only applies them when it connects, so turning it on or off ends with a short check-in (a still grab), and while on a check-in also runs an hour after the last battery report (counted across HA restarts) so the Battery reading stays current. Calls that change nothing do not wake the camera. It skips the idle still grab and its retries otherwise; when there is no still to stream (after a restart or a Stream Quality change) it checks in once, so Frigate and other clients still get video. Kept across restarts. |
 | Motion Timeout      | `number`        | How long the camera stays awake after motion (10–600 s). Kept across restarts. |
 | Stream Host Mode    | `select`        | `IP Address` (default), `Docker Hostname` or `Local only` for the stream URL — see [Streaming notes](#streaming-notes). |

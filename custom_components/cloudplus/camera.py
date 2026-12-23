@@ -69,6 +69,24 @@ class CloudEdgeMeariCamera(CloudEdgeMeariEntity, Camera):
             return True
         return self._coordinator.camera_awake
 
+    def _wake_for_live_view(self) -> None:
+        # Frigate reads stream_source directly; only a live view (or a
+        # recording) asks HA for an HLS stream or sends a WebRTC offer.
+        if self._coordinator.is_battery_camera and self._coordinator.view_wake_enabled:
+            self._coordinator.wake_camera()
+
+    async def async_create_stream(self) -> Any:
+        """Wake for a live view (HLS) before HA creates or reuses the stream."""
+        self._wake_for_live_view()
+        return await super().async_create_stream()
+
+    async def async_handle_async_webrtc_offer(
+        self, offer_sdp: str, session_id: str, send_message: Any
+    ) -> None:
+        """Wake for a live view (WebRTC, e.g. go2rtc) before HA's provider answers."""
+        self._wake_for_live_view()
+        await super().async_handle_async_webrtc_offer(offer_sdp, session_id, send_message)
+
     async def stream_source(self) -> str | None:
         """Return the MPEG-TS stream URL for HA stream and go2rtc.
 

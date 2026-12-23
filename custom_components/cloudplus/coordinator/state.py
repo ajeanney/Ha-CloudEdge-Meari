@@ -13,6 +13,7 @@ from ..api import MeariApiClient
 from ..const import (
     CONF_CHARGING_MODE,
     CONF_LENS,
+    CONF_VIEW_WAKE,
     DOORBELL_DEV_TYPE_IDS,
     IOT_CODE_BATTERY_PERCENT,
     IOT_CODE_CHARGE_STATUS,
@@ -205,6 +206,12 @@ class CoordinatorStateMixin:
     @property
     def motion_wake_enabled(self) -> bool:
         return self._motion_wake_enabled
+
+    @property
+    def view_wake_enabled(self) -> bool:
+        """Wake on View, saved in the entry options: a live view wakes the camera."""
+        entry = getattr(self, "_entry", None)
+        return bool(entry is not None and entry.options.get(CONF_VIEW_WAKE))
 
     @property
     def charging_mode(self) -> bool:

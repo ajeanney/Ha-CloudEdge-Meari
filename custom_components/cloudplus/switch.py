@@ -13,7 +13,13 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_CHARGING_MODE, CONF_CHARGING_RESTORE, CONF_MOTION_WAKE, DOMAIN
+from .const import (
+    CONF_CHARGING_MODE,
+    CONF_CHARGING_RESTORE,
+    CONF_MOTION_WAKE,
+    CONF_VIEW_WAKE,
+    DOMAIN,
+)
 from .coordinator import CloudEdgeMeariCoordinator
 from .coordinator.state import CHARGING_OFF_ONLY, CHARGING_OFF_SETTINGS
 from .entity import CloudEdgeMeariEntity, CloudEdgeMeariIotEntity
@@ -142,6 +148,7 @@ async def async_setup_entry(
     entities: list[SwitchEntity] = []
     if coord.is_battery_camera:
         entities.append(CloudEdgeMeariMotionWakeSwitch(coord, entry))
+        entities.append(CloudEdgeMeariViewWakeSwitch(coord, entry))
         entities.append(CloudEdgeMeariChargingModeSwitch(coord, entry))
     if coord.has_lamp:
         entities.append(CloudEdgeMeariLampSwitch(coord, entry))
@@ -261,6 +268,41 @@ class CloudEdgeMeariMotionWakeSwitch(CloudEdgeMeariEntity, SwitchEntity):
         self._coordinator.set_motion_wake_enabled(enabled)
         self.hass.config_entries.async_update_entry(
             self._entry, options={**self._entry.options, CONF_MOTION_WAKE: enabled}
+        )
+        self.async_write_ha_state()
+
+
+class CloudEdgeMeariViewWakeSwitch(CloudEdgeMeariEntity, SwitchEntity):
+    """Switch to wake the camera when a live view opens, saved in the entry options.
+
+    Off by default. Each opening wakes the camera like Wake Camera, so the live
+    session lasts Motion Timeout: that slider is the battery-saving cap.
+    """
+
+    _attr_name = "Wake on View"
+    _attr_icon = "mdi:eye-outline"
+
+    def __init__(
+        self, coordinator: CloudEdgeMeariCoordinator, entry: ConfigEntry
+    ) -> None:
+        super().__init__(coordinator, entry)
+        self._attr_unique_id = f"{coordinator.device_uuid}_view_wake"
+
+    @property
+    def is_on(self) -> bool:
+        return self._coordinator.view_wake_enabled
+
+    async def async_turn_on(self, **_kwargs: Any) -> None:
+        """Enable wake on view."""
+        self._set(True)
+
+    async def async_turn_off(self, **_kwargs: Any) -> None:
+        """Disable wake on view."""
+        self._set(False)
+
+    def _set(self, enabled: bool) -> None:
+        self.hass.config_entries.async_update_entry(
+            self._entry, options={**self._entry.options, CONF_VIEW_WAKE: enabled}
         )
         self.async_write_ha_state()
 
