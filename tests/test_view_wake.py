@@ -1,4 +1,4 @@
-"""Offline tests for Wake on View: a live view wakes a battery camera."""
+"""Offline tests for Wake on View and WebRTC provider selection."""
 
 from __future__ import annotations
 
@@ -24,21 +24,24 @@ def camera(battery: bool = True, enabled: bool = True):
     return cam, coord.wake_camera
 
 
-def open_views(cam) -> None:
+def open_view(cam) -> None:
     asyncio.run(cam.async_create_stream())
-    asyncio.run(cam.async_handle_async_webrtc_offer("sdp", "session", Mock()))
 
 
 class ViewWakeTests(unittest.TestCase):
-    def test_hls_and_webrtc_views_wake_the_camera(self):
+    def test_hls_view_wakes_the_camera(self):
         cam, wake = camera()
-        open_views(cam)
-        self.assertEqual(wake.call_count, 2)
+        open_view(cam)
+        wake.assert_called_once()
+
+    def test_webrtc_offer_handler_is_inherited(self):
+        # HA detects native WebRTC by comparing the offer handler implementation.
+        self.assertNotIn("async_handle_async_webrtc_offer", CAMERA.__dict__)
 
     def test_off_by_default_and_ignored_for_mains_cameras(self):
         for battery, enabled in ((True, False), (False, True)):
             cam, wake = camera(battery, enabled)
-            open_views(cam)
+            open_view(cam)
             wake.assert_not_called()
 
     def test_option_is_read_from_the_entry(self):
