@@ -71,7 +71,7 @@ class CloudEdgeMeariCamera(CloudEdgeMeariEntity, Camera):
 
     def _wake_for_live_view(self) -> None:
         # Frigate reads stream_source directly; only a live view (or a
-        # recording) asks HA for an HLS stream. Do not override the native        # WebRTC offer handler: HA would skip its go2rtc provider.
+        # recording) asks HA for an HLS stream.
         if self._coordinator.is_battery_camera and self._coordinator.view_wake_enabled:
             self._coordinator.wake_camera()
 
