@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import Future
+from dataclasses import dataclass
+from datetime import date
 import logging
 import subprocess
 import threading
@@ -27,6 +30,9 @@ from ..p2p_streamer import (
     parse_quality_setting,
     stream_id_for_quality,
 )
+from ..p2p_streamer.sd_query import SdQuery, SdResult
+from ..p2p_streamer.sd_clip import Preview, interval_duration
+from ..p2p_streamer.sd_playback import RecordingInterval
 from ..p2p_streamer.session_support import DIRECT_VIDEO_STALL_RESTART_S
 from ..p2p_streamer.codecs import (
     CodecName,
@@ -74,6 +80,26 @@ SNAPSHOT_CARD_REQUEST_TTL = 30.0
 
 
 _MOTION_LISTENERS_LOCK = threading.Lock()
+
+
+class SdCameraBusy(RuntimeError):
+    """The camera worker has not become idle yet."""
+
+
+class SdListRetryable(RuntimeError):
+    """A read-only SD enumeration failed for a potentially transient reason."""
+
+
+@dataclass
+class _SdJob:
+    day: date
+    expires: float
+    playback: bool
+    by_month: bool = False
+    exact_day: bool = False
+    selected_interval: RecordingInterval | None = None
+    future: Future[SdResult | Preview] | None = None
+    cancel: threading.Event | None = None
 
 
 class CloudEdgeMeariCoordinator(CoordinatorStateMixin):
@@ -142,6 +168,9 @@ class CloudEdgeMeariCoordinator(CoordinatorStateMixin):
         self._iot_read_failures = 0
         self._has_ptz = self.supports_iot("ptz")
 
+        self._sd_probe_lock = threading.Lock()
+        self._sd_probe: _SdJob | None = None
+        self._sd_probe_active = False
         self._running = False
         self._thread: threading.Thread | None = None
         self._stream_thread: threading.Thread | None = None
@@ -213,6 +242,10 @@ class CloudEdgeMeariCoordinator(CoordinatorStateMixin):
 
     async def async_stop(self) -> None:
         self._running = False
+        with self._sd_probe_lock:
+            pending, self._sd_probe = self._sd_probe, None
+            if pending is not None and pending.future is not None:
+                pending.future.cancel()
         await self._run_blocking(self._stop_blocking)
         self._available = False
         self._set_camera_awake(False)
@@ -277,6 +310,175 @@ class CloudEdgeMeariCoordinator(CoordinatorStateMixin):
         else:
             self._ipc_session_loop()
 
+    @property
+    def supports_sd_probe(self) -> bool:
+        """Expose the manual experiment only on modern COOAU battery cameras."""
+        return (
+            self._is_snap
+            and str(getattr(self._account_api, "app_profile", "")).lower() == "cooau"
+            and str(self._device.get("deviceP2P") or "").lower() != "ppcs"
+        )
+
+    def request_sd_probe(self, day: date, *, playback: bool = False) -> None:
+        """Queue one read-only test for the existing idle camera worker."""
+        self._queue_sd_job(_SdJob(day, time.monotonic() + 5.0, playback))
+
+    async def async_sd_media(
+        self, day: date, *, by_month: bool = False,
+        selected_interval: RecordingInterval | None = None,
+    ) -> SdResult | Preview:
+        """Fetch selected SD data on the existing worker, not the HA event loop."""
+        if by_month and selected_interval is not None:
+            raise ValueError("Month searches cannot select a recording")
+        future: Future[SdResult | Preview] = Future()
+        cancel = threading.Event()
+        self._queue_sd_job(_SdJob(
+            day, time.monotonic() + 5.0, selected_interval is not None,
+            by_month=by_month, exact_day=True, selected_interval=selected_interval,
+            future=future, cancel=cancel,
+        ))
+        timeout = (85.0 if selected_interval is None else
+                   100.0 + interval_duration(selected_interval) * 3)
+        try:
+            return await asyncio.wait_for(asyncio.wrap_future(future), timeout=timeout)
+        except TimeoutError:
+            cancel.set()
+            raise RuntimeError("SD media request timed out") from None
+        except asyncio.CancelledError:
+            cancel.set()
+            raise
+
+    def _queue_sd_job(self, job: _SdJob) -> None:
+        with self._sd_probe_lock:
+            if not self.supports_sd_probe or not self._running or self._api is None:
+                raise RuntimeError("SD test unavailable")
+            if (
+                self._sd_probe is not None
+                or self._sd_probe_active
+                or self._camera_awake
+                or self._stream_server.client_count
+                or self._wake_event.is_set()
+                or time.monotonic() < self._live_deadline
+                or (self._stream_thread is not None and self._stream_thread.is_alive())
+                or self.charging_mode
+            ):
+                raise SdCameraBusy("SD test requires an idle camera")
+            self._sd_probe = job
+
+    def _run_pending_sd_probe(self) -> None:
+        """Run exclusively on the coordinator watch thread, never beside live video."""
+        with self._sd_probe_lock:
+            pending = self._sd_probe
+            self._sd_probe = None
+            if pending is None:
+                return
+            day, expires, playback = pending.day, pending.expires, pending.playback
+            future = pending.future
+            if future is not None and not future.set_running_or_notify_cancel():
+                return
+            if (
+                not self._running
+                or self._api is None
+                or time.monotonic() >= expires
+                or time.monotonic() < self._live_deadline
+                or self._camera_awake
+                or self._stream_server.client_count
+                or self._wake_event.is_set()
+                or (self._stream_thread is not None and self._stream_thread.is_alive())
+                or self.charging_mode
+            ):
+                _LOGGER.warning("SD test skipped: camera no longer idle")
+                if future is not None:
+                    future.set_exception(SdCameraBusy("Camera is not idle"))
+                return
+            self._sd_probe_active = True
+
+        query = None
+        streamer = None
+        stage = "credentials"
+        started_at = time.monotonic()
+        try:
+            query = SdQuery.from_cooau_device(
+                day, self._device, by_month=pending.by_month,
+                month_first=not pending.by_month,
+                fallback_to_latest=not pending.exact_day,
+                playback=playback, selected_interval=pending.selected_interval,
+                storage_dir=self.hass.config.path(".storage") if pending.selected_interval is not None else None,
+                cancelled=pending.cancel.is_set if pending.cancel is not None else None,
+            )
+            stage = "create_session"
+            streamer = P2PStreamer(
+                api=self._api,
+                device=self._device,
+                client_id=self.get_iot_value(1),
+                sd_query=query,
+                on_video=query.clip.add_video if query.clip is not None else None,
+            )
+            self._p2p_streamer = streamer
+            if not self._running:
+                raise RuntimeError("Camera stopped")
+            stage = "session"
+            streamer.run_session()
+            stage = "result"
+            intervals = query.result()
+            if pending.by_month:
+                _LOGGER.warning("SD month successful: %d recording days", len(intervals))
+            else:
+                _LOGGER.warning("SD test successful: %d recording intervals", len(intervals))
+            if playback:
+                stats = query.diagnostics
+                _LOGGER.warning(
+                    "SD playback test: video_frames=%d video_bytes=%d keyframes=%d "
+                    "start_ack=%s stop_sent=%s stop_ack=%s",
+                    stats["video_frames"], stats["video_bytes"], stats["keyframes"],
+                    stats["playback_ack"], stats["stop_sent"], stats["stop_ack"],
+                )
+            if future is not None:
+                if query.clip is not None:
+                    stage = "remux"
+                    if not stats["keyframes"] or not stats["stop_sent"]:
+                        raise RuntimeError("SD playback not confirmed")
+                    preview = query.clip.render(streamer.diagnostics["codec"])
+                    _LOGGER.warning("SD recording ready: frames=%d codec=%s bytes=%d audio_samples=%d duration=%.2fs",
+                                    preview.frames, preview.codec, preview.size,
+                                    preview.audio_samples, preview.duration)
+                    if pending.cancel is not None and pending.cancel.is_set():
+                        preview.close()
+                        raise RuntimeError("SD media request cancelled")
+                    future.set_result(preview)
+                else:
+                    future.set_result(intervals)
+        except (OSError, RuntimeError, ValueError, KeyError) as err:
+            # Only fixed stage names and exception classes, no exception text.
+            _LOGGER.warning("SD test failed: stage=%s exception=%s", stage, type(err).__name__)
+            if future is not None and not future.done():
+                # Only read-only enumeration may be retried, and never an auth
+                # rejection, credential error, or failed playback/remux.
+                diagnostics = query.diagnostics if query is not None else {}
+                outcome = diagnostics.get("outcome")
+                status = diagnostics.get("http_status")
+                retryable = (
+                    not playback and stage in ("session", "result")
+                    and (outcome in ("timeout", "session_ended", "send_failed")
+                         or (outcome == "invalid_response" and status == 200)
+                         or (isinstance(err, OSError) and status is None))
+                )
+                error = SdListRetryable if retryable else RuntimeError
+                future.set_exception(error("SD media request failed"))
+        finally:
+            if query is not None and query.clip is not None:
+                query.clip.close()
+            if future is not None and not future.done():
+                future.set_exception(RuntimeError("SD media request ended"))
+            _LOGGER.warning(
+                "SD test diagnostic: duration=%.1fs query=%s",
+                time.monotonic() - started_at,
+                query.diagnostics if query is not None else "not_created",
+            )
+            self._p2p_streamer = None
+            with self._sd_probe_lock:
+                self._sd_probe_active = False
+
     def _snap_session_loop(self) -> None:
         self._poll_battery()
         if self._idle_grab_allowed and not self._idle_frame_ready.is_set():
@@ -321,8 +523,9 @@ class CloudEdgeMeariCoordinator(CoordinatorStateMixin):
 
             self._consume_wake_event()
             self._track_motion(now)
+            self._run_pending_sd_probe()
 
-            if now < self._live_deadline:
+            if time.monotonic() < self._live_deadline:
                 self._run_live_until_deadline()
                 continue
 
