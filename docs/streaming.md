@@ -33,6 +33,101 @@ The engine therefore sends `kcp.send_handshake()` and a `START_LIVE` (reason
 `live_started = True` is set immediately so the keepalive and idle-retry
 paths take over from there.
 
+### Experimental read-only SD enumeration
+
+Normal live sessions are unchanged. A diagnostic caller may explicitly
+construct a **separate** `P2PStreamer(sd_query=SdQuery(...))` using an already
+authenticated API client, with a verified HTTP camera credential and VVP
+signer. The caller must prevent parallel use of the same camera and must
+not log in again just for enumeration (that can revoke the app/HA token).
+The existing discovery, wake, ICE/TURN and KCP transport is reused; legacy
+PPCS devices are rejected.
+
+In this mode, the IVA handshake is followed by a `0x8000` query instead of
+`START_LIVE`. Only the corresponding `0x8001` response is handled; media is
+discarded. The opt-in month-first mode sends seq 0 for month, then seq 1
+for day after a valid month response. No day request is sent on month error. Live starts, live reissue/recovery, snap keepalive ticks and
+E2EE fallback are disabled. The response deadline defaults to 10 seconds
+and is capped at 15 seconds **after each send**; discovery/wake still follow
+their existing budgets. A matching malformed/rejected response or timeout
+ends the session without another application-level request. KCP's normal
+transport retransmissions and acknowledgements remain active. The caller
+must use the existing worker/executor, not block the HA event loop.
+
+For modern COOAU battery cameras, the manual **SD Recording Test** button
+queues a month-first read-only search on the existing coordinator watch thread.
+The diagnostic selects today if listed, otherwise the most recent listed day
+not later than today. If no such day exists it sends no day command. Explicit
+non-diagnostic day selection must not silently change the requested date.
+It rejects active viewers/live streams and charging mode; a request expires
+after five seconds if the camera cannot be idle. While the test runs, the
+normal camera worker cannot start another P2P session. No additional login,
+automatic timer or recording settings change is introduced. Close live
+views before testing. Success logs the number of recording intervals;
+a valid empty list counts as success. Diagnostic logs contain only status
+codes, counts, flags and fixed error categories, never credentials, dates,
+contents, addresses or recording times. The HA local date is used provisionally.
+
+The C5/B411B authentication was independently checked against nine captured
+requests. Actual hardware returned HTTP 200 for both month and a previously
+listed day; a query for an unlisted day returned HTTP 500. The full live regression suite and timezone remain to be validated.
+See [protocol.md](protocol.md).
+
+The optional **SD Playback Test** queues the same isolated month/day search.
+If a recorded interval exists, the worker sends native playback start for
+the latest reported interval on the selected day. It routes only playback
+media to the existing parser, waits for a recovery keyframe, and counts
+accepted video frames/bytes without keeping video or exposing it to clients.
+It sends the native playback stop once after a keyframe and ten accepted
+frames, or after ten seconds, then allows up to 750 ms for the stop echo.
+On cancellation/exception the worker attempts stop before transport teardown;
+actual delivery is best-effort. The start/stop echoes are reported separately
+from media counters; they are not proof of video decoding or playback.
+No live START/STOP or additional login is used. C5 hardware returned ten
+accepted video frames and one recovery keyframe; the KCP stop was acknowledged,
+but no separate stop echo arrived. Camera-clock alignment and the full live
+regression remain unverified.
+
+The separate experimental HA media source now browses eligible cameras,
+the most recent twelve calendar months, recorded days and recording intervals.
+Listing a month uses one month request; listing a day uses month then exact
+day, refusing unavailable days instead of selecting another day. Results
+are cached for 120 seconds (32 lists maximum); opening the source or a camera
+folder does not wake the camera. It never creates a second camera session
+alongside a live stream. Cache misses are serialized; simultaneous requests
+reuse a fresh cached result. The browser waits up to 25 seconds for the idle
+worker and retries one transient enumeration failure after a two-second
+cooldown (including a malformed HTTP 200 response). Each retry uses a fresh
+P2P session only after normal worker cleanup. Authentication rejections,
+unsupported cameras, and playback failures are not retried. Live viewers
+and charging mode retain priority; the browser never forces a live stop.
+A persistent busy camera gets a specific busy error instead of a generic
+SD list error. There is no background polling or recording settings change.
+
+Resolving a recording revalidates the exact interval on the camera and collects
+accepted Annex-B frames starting at a recovery keyframe. The 30-second preview
+cap is removed: use the selected interval, and reject incomplete recordings
+instead of claiming that a short clip is complete. Native playback stops at
+the interval boundary, on cancellation, after a media stall, or on storage
+exhaustion. The raw spool is bounded to 512 MiB with a free-space reserve;
+no recording is silently cut to meet these limits. Actual longer camera
+sessions remain to be tested.
+
+Video is copied, not transcoded. Camera G.711 µ-law audio (8 kHz) is aligned
+against the first video timestamp, padded with silence for missing time ranges,
+and encoded as AAC-LC (16 kHz) if audio packets are present. FFmpeg muxes to
+fragmented MP4 with estimated constant video frame rate. A C5 hardware
+test played 13.13 s of 2304 × 1296 H.264 video with 13.06 s of AAC audio
+and a non-silent signal. Longer real recordings, A/V sync by listening and
+duration accuracy over extended sessions remain to be validated.
+
+Video, audio and MP4 are anonymous temporary files under the HA config
+storage directory, not publicly served, and closed after use/expiry; only
+one completed clip is cached. The authenticated media source returns a signed
+URL and serves byte ranges in 256 KiB chunks, so the complete recording need
+not reside in RAM. The camera transfer and remux still finish before playback
+starts; direct playback while the camera is transferring is future work.
+
 ### The TURN relay probe must not block live-start
 
 Before media starts, the native SDK sends a short TCP probe to the TURN host
