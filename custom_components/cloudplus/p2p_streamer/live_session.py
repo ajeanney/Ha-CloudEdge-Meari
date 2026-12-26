@@ -88,6 +88,7 @@ class LiveSessionMixin:
         was_dormant: bool = False,
         fire_wake: Callable[[], None] | None = None,
     ) -> tuple[int, int]:
+        sd_query = getattr(self, "_sd_query", None)
         local_ips = _get_local_ips()
         ice_ufrag = os.urandom(4).hex()
         ice_pwd = os.urandom(12).hex()
@@ -302,6 +303,8 @@ class LiveSessionMixin:
         ) -> bool:
             nonlocal last_start_live, live_started, live_started_at, last_heartbeat
             nonlocal wait_for_keyframe_until
+            if sd_query is not None:
+                return False
             now_ts = time.time() if now_ts is None else now_ts
             if now_ts < last_start_live + min_interval:
                 return False
@@ -376,6 +379,24 @@ class LiveSessionMixin:
             nonlocal wait_for_keyframe_until
             before_source = self._source_video_count
             payload = _unwrap_iva_payload(payload)
+            if sd_query is not None:
+                # Dedicated SD sessions never publish to the live HA stream.
+                if payload and self._running:
+                    sd_query.expire()
+                    if sd_query.playback_active and payload.startswith(b"\x00\x00\x01"):
+                        frames_before = self._video_count
+                        bytes_before = self._total_bytes
+                        keyframe = self._handle_stream_payload(
+                            payload, wait_for_keyframe=not sd_query.playback_keyframe_seen,
+                        )
+                        sd_query.observe_playback_media(
+                            self._video_count - frames_before,
+                            self._total_bytes - bytes_before,
+                            keyframe,
+                        )
+                    else:
+                        sd_query.feed(payload)
+                return False
             if payload:
                 now = time.time()
                 wait_for_keyframe = wait_for_keyframe_until > now
@@ -669,110 +690,132 @@ class LiveSessionMixin:
         # waiting for the camera's handshake echo or any ACK. Mirroring that
         # avoids a class of post-dormancy stalls where the camera ACKs but never
         # echoes the IVA handshake, then ignores a delayed START_LIVE.
-        _send_start_live("startup", now)
+        if sd_query is None:
+            _send_start_live("startup", now)
+        else:
+            sd_query.start(kcp.send_iva_data)
         last_iva_heartbeat = now + IVA_HEARTBEAT_S
         ice_aggressive_deadline = now + DIRECT_ICE_SEEK_WINDOW_S
 
-        while self._running:
-            now = time.time()
-            # Keep ICE rapid until a direct pair wins or the seek window expires.
-            peer = confirmed_peer[0]
-            ice_aggressive = peer is None or (
-                not peer[2] and now < ice_aggressive_deadline
-            )
-            _send_lan_connect(now)
-
-            if auth_fallback_at and self._video_count <= 0 and now >= auth_fallback_at:
-                return AUTH_FALLBACK_RESULT
-
-            if now >= last_ice:
-                _send_ice_checks()
-                # Match the official app's LAN cadence: rapid nominated checks
-                # until direct media wins, then lightweight ICE keepalives.
-                last_ice = now + (
-                    DIRECT_ICE_CHECK_INTERVAL_S
-                    if ice_aggressive
-                    else ICE_KEEPALIVE_INTERVAL_S
+        try:
+            while self._running:
+                if sd_query is not None:
+                    sd_query.expire()
+                    if sd_query.done:
+                        break
+                now = time.time()
+                # Keep ICE rapid until a direct pair wins or the seek window expires.
+                peer = confirmed_peer[0]
+                ice_aggressive = peer is None or (
+                    not peer[2] and now < ice_aggressive_deadline
                 )
-            snap_keepalive.tick()
+                _send_lan_connect(now)
 
-            if now >= next_signal_heartbeat:
-                if not signal_heartbeat_pending[0]:
-                    signal_heartbeat_pending[0] = True
-                    threading.Thread(
-                        target=_send_signal_heartbeat,
-                        name=f"cloudplus_signal_hb_{self._sn_num}",
-                        daemon=True,
-                    ).start()
-                next_signal_heartbeat = now + signal_heartbeat_s
+                if auth_fallback_at and self._video_count <= 0 and now >= auth_fallback_at:
+                    return AUTH_FALLBACK_RESULT
 
-            if self._keyframe_request.is_set():
-                self._keyframe_request.clear()
-                client_join_stale = live_started and runtime_policy_for(
-                    self._video_codec
-                ).idle_start_live_retry_s <= _video_wait_s(now)
-                if client_join_stale and now >= (
-                    last_client_keyframe_request + CLIENT_KEYFRAME_REQUEST_DEBOUNCE_S
+                if now >= last_ice:
+                    _send_ice_checks()
+                    # Match the official app's LAN cadence: rapid nominated checks
+                    # until direct media wins, then lightweight ICE keepalives.
+                    last_ice = now + (
+                        DIRECT_ICE_CHECK_INTERVAL_S
+                        if ice_aggressive
+                        else ICE_KEEPALIVE_INTERVAL_S
+                    )
+                if sd_query is None:
+                    snap_keepalive.tick()
+
+                if now >= next_signal_heartbeat:
+                    if not signal_heartbeat_pending[0]:
+                        signal_heartbeat_pending[0] = True
+                        threading.Thread(
+                            target=_send_signal_heartbeat,
+                            name=f"cloudplus_signal_hb_{self._sn_num}",
+                            daemon=True,
+                        ).start()
+                    next_signal_heartbeat = now + signal_heartbeat_s
+
+                if self._keyframe_request.is_set():
+                    self._keyframe_request.clear()
+                    client_join_stale = live_started and runtime_policy_for(
+                        self._video_codec
+                    ).idle_start_live_retry_s <= _video_wait_s(now)
+                    if client_join_stale and now >= (
+                        last_client_keyframe_request + CLIENT_KEYFRAME_REQUEST_DEBOUNCE_S
+                    ):
+                        _send_start_live("client-join", now, min_interval=0.5)
+                        last_client_keyframe_request = now
+
+                if now >= last_iva_heartbeat:
+                    _send_iva_handshake()
+                    last_iva_heartbeat = now + IVA_HEARTBEAT_S
+
+                if live_started and now >= last_heartbeat:
+                    kcp.send_iva_data(
+                        _next_vvp(VVP_CMD_HEARTBEAT, stream_id=0, stream_flag=0)
+                    )
+                    last_heartbeat = now + VVP_HEARTBEAT_S
+
+                keepalive_s = runtime_policy_for(self._video_codec).start_live_keepalive_s
+                if (
+                    keepalive_s > 0.0
+                    and last_video_time > 0.0
+                    and now >= last_start_live + keepalive_s
                 ):
-                    _send_start_live("client-join", now, min_interval=0.5)
-                    last_client_keyframe_request = now
+                    _send_start_live(
+                        "keepalive",
+                        now,
+                        wait_for_recovery_keyframe=True,
+                    )
 
-            if now >= last_iva_heartbeat:
-                _send_iva_handshake()
-                last_iva_heartbeat = now + IVA_HEARTBEAT_S
+                if now >= turn_refresh:
+                    try:
+                        turn.refresh()
+                    except OSError:
+                        pass
+                    turn_refresh = now + 60.0
 
-            if live_started and now >= last_heartbeat:
-                kcp.send_iva_data(
-                    _next_vvp(VVP_CMD_HEARTBEAT, stream_id=0, stream_flag=0)
+                # Keep the loop tight while seeking/streaming so ICE replies and
+                # KCP ACKs stay close to native cadence.
+                streaming_or_seeking = ice_aggressive or confirmed_peer[0] is not None
+                packets = recv_peer_packets(
+                    turn,
+                    timeout=0.02 if streaming_or_seeking else 0.08,
+                    max_packets=2048,
                 )
-                last_heartbeat = now + VVP_HEARTBEAT_S
+                if not packets:
+                    _process_pending_payloads()
+                    if sd_query is None:
+                        _attempt_gap_recovery(now)
+                    kcp.flush_acks()
+                    if reconnect_idle_source:
+                        return (self._video_count, self._total_bytes)
+                    continue
 
-            keepalive_s = runtime_policy_for(self._video_codec).start_live_keepalive_s
-            if (
-                keepalive_s > 0.0
-                and last_video_time > 0.0
-                and now >= last_start_live + keepalive_s
-            ):
-                _send_start_live(
-                    "keepalive",
-                    now,
-                    wait_for_recovery_keyframe=True,
-                )
+                for packet in packets:
+                    if not self._running:
+                        break
+                    _handle_peer_packet(packet)
 
-            if now >= turn_refresh:
-                try:
-                    turn.refresh()
-                except OSError:
-                    pass
-                turn_refresh = now + 60.0
-
-            # Keep the loop tight while seeking/streaming so ICE replies and
-            # KCP ACKs stay close to native cadence.
-            streaming_or_seeking = ice_aggressive or confirmed_peer[0] is not None
-            packets = recv_peer_packets(
-                turn,
-                timeout=0.02 if streaming_or_seeking else 0.08,
-                max_packets=2048,
-            )
-            if not packets:
+                _drain_kcp_queue()
                 _process_pending_payloads()
-                _attempt_gap_recovery(now)
+                if sd_query is None:
+                    _attempt_gap_recovery(time.time())
                 kcp.flush_acks()
                 if reconnect_idle_source:
                     return (self._video_count, self._total_bytes)
-                continue
 
-            for packet in packets:
-                if not self._running:
-                    break
-                _handle_peer_packet(packet)
+        finally:
+            if sd_query is not None:
+                sd_query.stop_playback()
+                try:
+                    kcp.flush_acks()
+                except OSError:
+                    pass
 
-            _drain_kcp_queue()
-            _process_pending_payloads()
-            _attempt_gap_recovery(time.time())
-            kcp.flush_acks()
-            if reconnect_idle_source:
-                return (self._video_count, self._total_bytes)
+        if sd_query is not None:
+            sd_query.record_transport(kcp.sn_send, len(kcp.acked_sns), kcp.handshake_done)
 
         try:
             _send_stop_live()

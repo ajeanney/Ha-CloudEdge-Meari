@@ -215,6 +215,69 @@ ordering, source-idle recovery, wake retries) see [streaming.md](streaming.md).
 - **AUTO is not our own adaptive switch.** It's the camera/app adaptive
   stream id; request it exactly as the official app does.
 
+## Experimental SD recording protocol (COOAU C5 / B411B)
+
+The helpers in `p2p_streamer/sd_playback.py` implement observed
+request/response framing. `p2p_streamer/sd_query.py` adds a bounded, single-use,
+read-only transaction on an explicitly separate modern P2P session (see
+[streaming.md](streaming.md)). The COOAU authentication factory uses the existing device credentials.
+Manual diagnostic buttons and a camera-gated Home Assistant media source
+are available. No periodic query is enabled.
+
+- SD enumeration uses VVP `0x8000` (request) / `0x8001` (response) over
+  the existing modern KCP/IVA data transport. The general VVP header is
+  52 bytes; its final big-endian uint32 gives the body length. Existing
+  live commands still use their original 60-byte total packet.
+- The request body is HTTP/1.0 POST to the camera-internal loopback host
+  `127.0.0.1`, with Basic auth (`admin`), a compact slash-escaped JSON body
+  and `Content-Type: text/plain, charset=us-ascii`. This inner HTTP
+  request is a VVP payload, not a request sent to the HA machine's localhost.
+  `/devices/record/search_by_month` uses `action: "POST"`, `rec_type: 0`,
+  `videoid: 0`, `month: "YYYYMM"`, and `deviceurl` (loopback HTTP URL
+  for that path). `search_by_day` substitutes `day: "YYYYMMDD"` and
+  adds `version: 1`. In the observed app session, the initial month query
+  uses sequence 0, followed by a day query with sequence 1. The experimental
+  month-first mode follows that order in one authenticated P2P session.
+  On the tested camera, an unlisted day returned HTTP 500, while a listed
+  day returned HTTP 200. The diagnostic optionally selects the latest listed
+  day at or before the requested day.
+- Responses are JSON envelopes with integer `http_code` and string
+  `http_result` containing another JSON array. Observed successful
+  month arrays have 31 flags; day arrays contain `HHMMSS-HHMMSS` time
+  ranges. The parser preserves camera wall-clock times; timezone and
+  midnight semantics need device validation.
+- Playback command `0x131a` has a 24-byte body: three LE uint32 values
+  (0, subcommand, 0), LE uint16 year, month/day/zero/hour/minute/second
+  bytes and four flag bytes. Subcommand 16 at start uses flags
+  `01 02 00 00`; subcommand 1 at exit uses a zero datetime and flags.
+  Subcommand 6 was also observed but its exact semantics are unknown and
+  no request helper is exposed for it. Acknowledgements `0x131b` have
+  three LE uint32 fields; the first echoes the subcommand. Do not infer
+  success from the remaining fields before confirming their meaning.
+- On the tested COOAU C5/B411B, HTTP Basic uses the full 32-character
+  device `hostKey` as the password; VVP uses the existing
+  `build_vvp_auth_md5(hostKey, seq, cmd, len(body), format_licence_id(snNum))`
+  (first 16 key characters for this length). This matched all nine captured
+  requests using the device's existing HA credentials. No actual keys or
+  signatures are stored in the tests or logged.
+- Synthetic tests exercise the real IVA/KCP implementation including
+  fragmented, out-of-order responses, timeout and rejection. Actual hardware
+  enumeration succeeded for a listed day. The optional playback probe sends
+  command 0x131a (subcommand 16, seq 2) after month/day, then subcommand 1
+  (seq 3) on completion/timeout. Correlate 0x131b echoes but do not infer
+  status from their unknown fields. The probe counts accepted frames via
+  the existing parser without saving media. A C5 hardware test received ten
+  accepted video frames (182072 bytes), one recovery keyframe and the start
+  echo; KCP acknowledged all outgoing segments including stop, but no
+  separate stop echo arrived. The media preview selects an exact interval
+  and reuses the bounded lifecycle. The 13-second preview played successfully
+  in HA at 2304 x 1296. The media source collects the selected interval and uses camera audio
+  timestamps to align G.711 input for AAC remux. Real C5 playback yielded
+  an H.264 clip of 13.13 s (2304 × 1296) with 13.06 s of AAC audio and a
+  measured non-silent audio signal. Longer real recordings, audio/video
+  sync by listening, and camera timezone remain to be validated. No new
+  recording configuration or deletion operation is implemented.
+
 ## Media frames
 
 - VVP media frame types used by the stream parser:
