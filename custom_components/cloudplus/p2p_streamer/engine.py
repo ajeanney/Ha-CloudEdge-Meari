@@ -61,6 +61,7 @@ from .ppcs import (
 )
 from .quality import keep_lens_frame, stream_id_for_quality
 from .live_session import LiveSessionMixin
+from .sd_query import SdQuery
 from .session_support import (
     AUTH_FALLBACK_RESULT,
     DORMANCY_WAKE_TIMEOUT_S,
@@ -101,6 +102,7 @@ class P2PStreamer(LiveSessionMixin):
         vvp_quality: int | None = None,
         video_password: str | None = None,
         client_id: Any = None,
+        sd_query: SdQuery | None = None,
     ) -> None:
         self._api = api
         self._device = device
@@ -111,6 +113,10 @@ class P2PStreamer(LiveSessionMixin):
         self._is_snap = str(device.get("_category", "")).lower() == "snap"
         self._uses_ppcs = str(device.get("deviceP2P") or "").lower() == "ppcs"
         self._host_key = device.get("hostKey", "")
+        self._sd_query = sd_query
+        self._sd_cancelled = threading.Event() if sd_query is not None else None
+        if sd_query is not None and self._uses_ppcs:
+            raise ValueError("SD queries are not supported over legacy PPCS")
         self._video_password = (video_password or "").strip()
         self._remote = remote
         self._client_id = _client_id_for(api, device, client_id)
@@ -159,8 +165,14 @@ class P2PStreamer(LiveSessionMixin):
         self.direct_confirmed = False
 
     def request_stop(self) -> None:
+        if getattr(self, "_sd_cancelled", None) is not None:
+            self._sd_cancelled.set()
         self._running = False
         self._keyframe_request.set()
+        # The SD worker owns KCP; do not close its socket mid-playback.
+        query = getattr(self, "_sd_query", None)
+        if query is not None and query.started and not query.done:
+            return
         stop_live = self._active_stop_live
         if stop_live is not None:
             try:
@@ -392,14 +404,28 @@ class P2PStreamer(LiveSessionMixin):
         if frame_type == STREAM_TYPE_AUDIO:
             self._audio_count += 1
             self._audio_bytes += len(media_data)
+            query = getattr(self, "_sd_query", None)
+            if query is not None and query.playback_active and query.clip is not None:
+                query.clip.add_audio(media_data, parsed.timestamp_ms)
             if self.on_audio:
                 self.on_audio(media_data)
         return False
 
     def run_session(self) -> tuple[int, int]:
         self._running = True
+        query = getattr(self, "_sd_query", None)
         try:
-            for host_key, uses_video_password in self._auth_attempts():
+            if query is not None and self._sd_cancelled.is_set():
+                return (0, 0)
+            if query is not None and (query.done or query.started):
+                raise RuntimeError("SD query is single-use")
+            # SD auth is explicit and the request is single-use: do not cycle
+            # E2EE variants after a rejected or unanswered read-only request.
+            attempts = (
+                [(str(self._host_key or ""), False)]
+                if query is not None else self._auth_attempts()
+            )
+            for host_key, uses_video_password in attempts:
                 self._video_count = 0
                 self._source_video_count = 0
                 self._total_bytes = 0
@@ -427,6 +453,9 @@ class P2PStreamer(LiveSessionMixin):
                 return result
             return (self._video_count, self._total_bytes)
         finally:
+            if query is not None:
+                self._running = False
+                query.fail("SD query session ended before a response")
             if self.on_disconnect:
                 try:
                     self.on_disconnect()
@@ -451,7 +480,10 @@ class P2PStreamer(LiveSessionMixin):
         client_id_hint = self._client_uuid
         last_error: Exception | None = None
         attempted: set[tuple[str, int, bool]] = set()
+        query = getattr(self, "_sd_query", None)
         for discovery_index, discovery_client_id in enumerate((client_id_hint, None)):
+            if query is not None and (not self._running or query.done or query.started):
+                break
             candidates = _resolve_signaling_server_candidates(
                 platform_domain_hint=platform_hint,
                 openapi_server_hint=openapi_hint,
@@ -470,6 +502,8 @@ class P2PStreamer(LiveSessionMixin):
                     last_error or "no UUID-aware endpoints were discovered",
                 )
             for sig_ip, sig_port in candidates:
+                if query is not None and (not self._running or query.done or query.started):
+                    break
                 attempted.add((sig_ip, sig_port, registration_key))
                 sig = None
                 self._last_signaling_endpoint = (sig_ip, sig_port)
